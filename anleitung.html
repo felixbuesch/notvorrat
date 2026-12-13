@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Notvorrat – Anleitung</title>
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <style>
+    :root { --text:#1c1c1e; --bg:#fff; --muted:#45454a; --box:#f3f1ec; --blue:#0a58b0; --border:#c9c5bc; }
+    @media (prefers-color-scheme: dark) { :root { --text:#f4f4f5; --bg:#141414; --muted:#c9c9ce; --box:#222224; --blue:#6aaeff; --border:#3b3b3f; } }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:20px/1.5 -apple-system, BlinkMacSystemFont, system-ui, Helvetica, Arial, sans-serif;
+      padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 32px) calc(env(safe-area-inset-left) + 18px); }
+    main { max-width: 760px; margin: 0 auto; }
+    h1 { font-size: 32px; margin: 0 0 4px; }
+    h2 { font-size: 26px; margin: 0 0 8px; display:flex; gap:12px; align-items:center; }
+    .num { flex:none; display:inline-flex; width:44px; height:44px; border-radius:50%; background:var(--blue); color:#fff; align-items:center; justify-content:center; font-size:24px; }
+    .step { border:2px solid var(--border); border-radius:16px; padding:16px; margin:18px 0; background:var(--box); break-inside: avoid; page-break-inside: avoid; }
+    .step ol { padding-left: 1.3em; margin: 0; }
+    .step li { margin: 6px 0; }
+    .key { display:inline-block; border:2px solid var(--text); border-radius:8px; padding:0 8px; font-weight:700; white-space:nowrap; }
+    .icon { width:30px; height:30px; vertical-align:-7px; stroke: var(--blue); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    .url { font-size: 22px; font-weight:700; word-break: break-all; border:2px dashed var(--border); padding:10px; border-radius:10px; background:var(--bg); }
+    .pic { margin: 12px 0 0; text-align:center; }
+    .pic img { max-width: 260px; width: 70%; border:2px solid var(--border); border-radius:18px; }
+    .pic figcaption { font-size: 17px; color: var(--muted); }
+    .colors { list-style:none; padding:0; }
+    .colors li { margin:6px 0; display:flex; gap:10px; align-items:center; }
+    .dot { width:22px; height:22px; border-radius:50%; flex:none; border:2px solid rgba(0,0,0,.2); }
+    .note { color: var(--muted); font-size: 18px; }
+    .actions { display:flex; gap:12px; flex-wrap:wrap; margin: 12px 0 0; }
+    .btn { display:inline-flex; min-height:52px; align-items:center; justify-content:center; padding:10px 18px; border-radius:12px; font:inherit; font-weight:600; border:2px solid var(--border); background:var(--box); color:var(--text); text-decoration:none; cursor:pointer; }
+    .btn-primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+    @media print {
+      :root { --text:#000; --bg:#fff; --muted:#333; --box:#fff; --blue:#000; --border:#000; }
+      body { font-size: 15pt; padding: 0; }
+      .actions { display:none; }
+      .num { background:#000; color:#fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .dot { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .pic img { max-width: 48mm; }
+      @page { size: A4; margin: 14mm; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Notvorrat – so geht's</h1>
+  <p>Eine Schritt-für-Schritt-Anleitung für das iPhone. Sie brauchen dafür nur einmal Internet.</p>
+  <div class="actions">
+    <a class="btn btn-primary" href="./">Zurück zur App</a>
+    <button class="btn" type="button" onclick="window.print()">Anleitung drucken</button>
+  </div>
+
+  <section class="step">
+    <h2><span class="num">1</span> Adresse in Safari öffnen</h2>
+    <ol>
+      <li>Öffnen Sie die App <b>Safari</b> (der blaue Kompass).</li>
+      <li>Tippen Sie oben oder unten in das Adressfeld und geben Sie diese Adresse ein:</li>
+    </ol>
+    <p class="url" id="app-url">https://IHR-NAME.github.io/notvorrat/</p>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2</span> Zum Home-Bildschirm hinzufügen</h2>
+    <ol>
+      <li>Tippen Sie auf den <b>Teilen-Knopf</b>
+        <svg class="icon" viewBox="0 0 24 24" aria-label="Teilen-Symbol"><path d="M12 3v12 M7.5 7.5L12 3l4.5 4.5 M6 10H4.5v11h15V10H18"/></svg>
+        (ein Quadrat mit Pfeil nach oben).
+        <br><span class="note">Sehen Sie ihn nicht? Tippen Sie zuerst auf die drei Punkte <span class="key">•••</span> und dann auf <b>„Teilen“</b>.</span></li>
+      <li>Wischen Sie nach oben und tippen Sie auf <span class="key">Zum Home-Bildschirm</span>.</li>
+      <li>Falls ein Schalter <b>„Als Web-App öffnen“</b> erscheint: eingeschaltet lassen.</li>
+      <li>Tippen Sie oben rechts auf <span class="key">Hinzufügen</span>.</li>
+    </ol>
+    <p>Jetzt ist auf Ihrem Home-Bildschirm ein blaues Symbol mit einem Regal: <b>Notvorrat</b>.
+    Öffnen Sie die App ab jetzt immer über dieses Symbol – auch ohne Internet.</p>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">3</span> Den ersten Artikel eintragen</h2>
+    <ol>
+      <li>Tippen Sie auf <span class="key">＋ Artikel hinzufügen</span>.</li>
+      <li>Schreiben Sie den <b>Namen</b>, z.&nbsp;B. „Mineralwasser“.</li>
+      <li>Wählen Sie <b>Kategorie</b>, <b>Menge</b> und <b>Einheit</b>.</li>
+      <li>Tippen Sie auf das Feld <b>„Haltbar bis“</b> und wählen Sie das Datum von der Packung.</li>
+      <li>Tippen Sie auf <span class="key">Speichern</span>.</li>
+    </ol>
+    <figure class="pic"><img src="docs/screenshots/02-liste.png" alt="Bild: Liste mit Artikeln und farbigen Markierungen" loading="lazy">
+      <figcaption>So sieht Ihre Liste aus.</figcaption></figure>
+    <p><b>Was die Farben bedeuten:</b></p>
+    <ul class="colors">
+      <li><span class="dot" style="background:#d93025"></span> <b>Rot:</b> abgelaufen</li>
+      <li><span class="dot" style="background:#e07a00"></span> <b>Orange:</b> läuft bald ab (bald verbrauchen und neu kaufen)</li>
+      <li><span class="dot" style="background:#2e8b47"></span> <b>Grün:</b> alles in Ordnung</li>
+    </ul>
+    <p class="note">Etwas verbraucht? Tippen Sie beim Artikel auf <b>„Verbraucht …“</b>.</p>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">4</span> Erinnerungen in den Kalender übernehmen</h2>
+    <ol>
+      <li>Tippen Sie unten auf <span class="key">Kalender</span>.</li>
+      <li>Tippen Sie auf <span class="key">Neue Erinnerungen zum Kalender hinzufügen</span> und dann auf <span class="key">Zum Kalender</span>.</li>
+      <li>Safari öffnet sich. Tippen Sie auf den großen blauen Knopf <span class="key">Termine zum Kalender hinzufügen</span>.</li>
+      <li>Ein Fenster mit Ihren Terminen erscheint. Tippen Sie oben rechts auf <span class="key">Alle hinzufügen</span>.</li>
+      <li>Gehen Sie zurück zur App Notvorrat und tippen Sie auf <span class="key">Ja, hat geklappt</span>.</li>
+    </ol>
+    <p>Ihr iPhone erinnert Sie nun <b>2 Wochen vorher</b> und <b>am Ablauftag</b>.</p>
+    <p class="note">Wenn Sie neue Artikel eingetragen haben, zeigt die App das an. Machen Sie dann Schritt 4 noch einmal – es werden nur die neuen Termine übertragen.</p>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">5</span> Sicherung machen</h2>
+    <ol>
+      <li>Tippen Sie unten auf <span class="key">Einstellungen</span>.</li>
+      <li>Tippen Sie auf <span class="key">Sicherung erstellen</span>.</li>
+      <li>Tippen Sie auf <span class="key">In Dateien sichern</span>, wählen Sie <b>iCloud Drive</b> und tippen Sie auf <span class="key">Sichern</span>.</li>
+    </ol>
+    <p>Die App erinnert Sie freundlich, wenn die letzte Sicherung länger als zwei Monate her ist.</p>
+  </section>
+
+  <section class="step">
+    <h2>Gut zu wissen</h2>
+    <ul>
+      <li>Alle Daten bleiben auf Ihrem iPhone. Es gibt kein Konto und kein Passwort.</li>
+      <li>Die App funktioniert auch bei Stromausfall ohne Internet.</li>
+      <li>In der <b>Checkliste</b> steht, was für 10 Tage empfohlen wird. Mit <span class="key">Übernehmen</span> tragen Sie es schnell ein.</li>
+    </ul>
+  </section>
+</main>
+<script>
+  // Echte Adresse eintragen, wenn die Anleitung von der veröffentlichten App aus geöffnet wird.
+  (function () {
+    var u = new URL('./', location.href);
+    if (/^https:/.test(u.protocol)) document.getElementById('app-url').textContent = u.href;
+  })();
+</script>
+</body>
+</html>

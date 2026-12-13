@@ -1,0 +1,897 @@
+// Notvorrat – Hauptlogik der Oberfläche
+import * as db from './db.js';
+import {
+  todayIso, isValidIsoDate, expiryStatus, statusText, formatDate, formatDateLong, daysBetween,
+} from './dates.js';
+import { buildIcs, itemsNeedingExport, exportableItems, markExported } from './ics.js';
+import { shareOrDownload, isStandalone, downloadBlob, canShareFile } from './share.js';
+import {
+  encodePayload, kalenderPageUrl, prepareCalendarUrl, icsFile, ICS_FILENAME,
+} from './calendar-delivery.js';
+import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
+
+export const APP_VERSION = '1.0.0';
+
+export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
+  'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
+export const UNITS = ['Stück', 'Liter', 'kg', 'Packungen'];
+
+const DEFAULT_SETTINGS = { warnDays: 30, alarmDays: 14, persons: 1 };
+const BACKUP_REMIND_DAYS = 60;
+
+const state = {
+  items: [],
+  settings: { ...DEFAULT_SETTINGS },
+  lastBackupAt: null,       // ISO-Zeitstempel
+  backupSnoozeUntil: null,  // YYYY-MM-DD
+  view: 'vorrat',
+  search: '',
+  category: '',
+  sort: 'expiry',
+  onlyAttention: false,
+};
+
+// ---------- Hilfsfunktionen ----------
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+export function parseQuantity(v) {
+  const n = Number(String(v ?? '').trim().replace(/\s/g, '').replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 1000) / 1000 : NaN;
+}
+
+function fmtQty(q) {
+  return Number(q).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+}
+
+function plural(n, one, many) { return n === 1 ? one : many; }
+
+function today() { return todayIso(); }
+
+function itemStatus(it) {
+  return expiryStatus(it.expiry, state.settings.warnDays, today());
+}
+
+function counts() {
+  let expired = 0, soon = 0;
+  for (const it of state.items) {
+    const s = itemStatus(it).status;
+    if (s === 'expired') expired++;
+    else if (s === 'soon') soon++;
+  }
+  return { expired, soon };
+}
+
+function sortItems(list) {
+  const byName = (a, b) => a.name.localeCompare(b.name, 'de');
+  const byExpiry = (a, b) => {
+    const ea = isValidIsoDate(a.expiry) ? a.expiry : '9999-99-99';
+    const eb = isValidIsoDate(b.expiry) ? b.expiry : '9999-99-99';
+    return ea < eb ? -1 : ea > eb ? 1 : byName(a, b);
+  };
+  const sorted = [...list];
+  if (state.sort === 'name') sorted.sort(byName);
+  else if (state.sort === 'category') {
+    sorted.sort((a, b) => (CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category)) || byExpiry(a, b));
+  } else sorted.sort(byExpiry);
+  return sorted;
+}
+
+function visibleItems() {
+  const q = state.search.trim().toLocaleLowerCase('de');
+  return sortItems(state.items.filter((it) => {
+    if (state.category && it.category !== state.category) return false;
+    if (state.onlyAttention && !['expired', 'soon'].includes(itemStatus(it).status)) return false;
+    if (q) {
+      const hay = `${it.name} ${it.location || ''} ${it.note || ''} ${it.category}`.toLocaleLowerCase('de');
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }));
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
+}
+
+// ---------- Laden & Speichern ----------
+
+async function load() {
+  state.items = await db.getAllItems();
+  state.settings = { ...DEFAULT_SETTINGS, ...(await db.getMeta('settings', {})) };
+  state.lastBackupAt = await db.getMeta('lastBackupAt', null);
+  state.backupSnoozeUntil = await db.getMeta('backupSnoozeUntil', null);
+}
+
+async function saveItem(item) {
+  await db.putItem(item);
+  const i = state.items.findIndex((x) => x.id === item.id);
+  if (i >= 0) state.items[i] = item; else state.items.push(item);
+}
+
+async function removeItem(id) {
+  await db.deleteItem(id);
+  state.items = state.items.filter((x) => x.id !== id);
+}
+
+async function saveSettings() {
+  await db.setMeta('settings', state.settings);
+}
+
+// ---------- Navigation ----------
+
+const VIEW_TITLES = {
+  vorrat: 'Mein Notvorrat', checkliste: 'Checkliste', kalender: 'Erinnerungen', einstellungen: 'Einstellungen',
+};
+
+function showView(view, { scroll = true } = {}) {
+  state.view = view;
+  for (const sec of document.querySelectorAll('.view')) sec.hidden = sec.id !== `view-${view}`;
+  for (const b of document.querySelectorAll('.tabbar button')) {
+    b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false');
+  }
+  $('#title').textContent = VIEW_TITLES[view];
+  render();
+  if (scroll) window.scrollTo(0, 0);
+}
+
+function render() {
+  if (state.view === 'vorrat') renderVorrat();
+  if (state.view === 'checkliste') renderCheckliste();
+  if (state.view === 'kalender') renderKalender();
+  if (state.view === 'einstellungen') renderEinstellungen();
+}
+
+// ---------- Ansicht: Vorrat ----------
+
+function summaryCard() {
+  const { expired, soon } = counts();
+  const w = state.settings.warnDays;
+  if (state.items.length === 0) {
+    return `<section class="card card-info summary" aria-live="polite">
+      <h2>Willkommen!</h2>
+      <p>Hier behalten Sie Ihren Notvorrat im Blick. Tippen Sie auf <b>„Artikel hinzufügen“</b>,
+      um den ersten Artikel einzutragen – oder schauen Sie in die <b>Checkliste</b>.</p>
+    </section>`;
+  }
+  if (expired === 0 && soon === 0) {
+    return `<section class="card card-ok summary" aria-live="polite">
+      <p class="summary-big">✓ Alles in Ordnung</p>
+      <p>In den nächsten ${w} Tagen läuft nichts ab.</p>
+    </section>`;
+  }
+  const cls = expired > 0 ? 'card-expired' : 'card-soon';
+  const lines = [];
+  if (expired > 0) lines.push(`<p class="summary-big"><span aria-hidden="true">⚠</span> ${expired} ${plural(expired, 'Artikel ist', 'Artikel sind')} abgelaufen</p>`);
+  if (soon > 0) lines.push(`<p class="summary-big summary-soon">${soon} ${plural(soon, 'Artikel läuft', 'Artikel laufen')} bald ab</p><p>(heute oder in den nächsten ${w} Tagen)</p>`);
+  return `<section class="card ${cls} summary" aria-live="polite">
+    ${lines.join('')}
+    <button class="btn btn-block btn-light" data-action="show-attention">Diese Artikel anzeigen</button>
+  </section>`;
+}
+
+function backupReminderCard() {
+  if (state.items.length === 0) return '';
+  if (state.backupSnoozeUntil && state.backupSnoozeUntil > today()) return '';
+  let text;
+  if (!state.lastBackupAt) {
+    text = 'Sie haben noch keine Sicherung gemacht. Eine Sicherung schützt Ihre Liste, falls das Handy verloren geht.';
+  } else {
+    const days = daysBetween(state.lastBackupAt.slice(0, 10), today());
+    if (days <= BACKUP_REMIND_DAYS) return '';
+    text = `Ihre letzte Sicherung ist ${days} Tage her. Zeit für eine neue?`;
+  }
+  return `<section class="card card-info">
+    <h2>Kleine Erinnerung: Sicherung</h2>
+    <p>${text}</p>
+    <div class="btn-row">
+      <button class="btn btn-primary" data-action="backup">Jetzt sichern</button>
+      <button class="btn btn-secondary" data-action="snooze-backup">Später</button>
+    </div>
+  </section>`;
+}
+
+function calendarReminderCard() {
+  const n = itemsNeedingExport(state.items, state.settings.alarmDays, today()).length;
+  if (n === 0) return '';
+  return `<section class="card card-info">
+    <p><b>${n} ${plural(n, 'Artikel ist', 'Artikel sind')} noch nicht im Kalender.</b>
+    Damit Sie rechtzeitig erinnert werden:</p>
+    <button class="btn btn-block btn-primary" data-action="goto-kalender">Erinnerungen in den Kalender</button>
+  </section>`;
+}
+
+function itemCard(it) {
+  const { status } = itemStatus(it);
+  const meta = [`${fmtQty(it.quantity)} ${esc(it.unit)}`, esc(it.category)];
+  if (it.location) meta.push(`Lagerort: ${esc(it.location)}`);
+  const dateLine = isValidIsoDate(it.expiry)
+    ? `<p class="item-date">Haltbar bis <b>${formatDate(it.expiry)}</b></p>` : '';
+  return `<li class="item status-${status}">
+    <p class="item-status"><span class="dot" aria-hidden="true"></span>${esc(statusText(it.expiry, state.settings.warnDays, today()))}</p>
+    <h3 class="item-name">${esc(it.name)}</h3>
+    <p class="item-meta">${meta.join(' · ')}</p>
+    ${dateLine}
+    ${it.note ? `<p class="item-note">${esc(it.note)}</p>` : ''}
+    <div class="btn-row">
+      <button class="btn btn-secondary" data-action="consume" data-id="${esc(it.id)}">Verbraucht …</button>
+      <button class="btn btn-secondary" data-action="edit" data-id="${esc(it.id)}">Bearbeiten</button>
+    </div>
+  </li>`;
+}
+
+function listAreaHtml() {
+  const list = visibleItems();
+  if (state.items.length === 0) return '';
+  const filterActive = state.onlyAttention
+    ? `<div class="filter-chip"><span>Es werden nur abgelaufene und bald ablaufende Artikel gezeigt.</span>
+       <button class="btn btn-secondary" data-action="reset-filter">Alle zeigen</button></div>` : '';
+  const count = `<p class="count" aria-live="polite">${list.length} von ${state.items.length} ${plural(state.items.length, 'Artikel', 'Artikeln')}</p>`;
+  if (list.length === 0) {
+    return `${filterActive}${count}<p class="empty">Keine passenden Artikel gefunden.</p>
+      <button class="btn btn-block btn-secondary" data-action="reset-filter">Alle Artikel zeigen</button>`;
+  }
+  return `${filterActive}${count}<ul class="items" aria-label="Artikel">${list.map(itemCard).join('')}</ul>`;
+}
+
+/** Nur die Liste neu zeichnen – das Suchfeld bleibt bestehen (Tastatur bleibt offen). */
+function renderList() {
+  const area = $('#list-area');
+  if (area) area.innerHTML = listAreaHtml(); else renderVorrat();
+}
+
+function renderVorrat() {
+  const catOptions = ['<option value="">Alle Kategorien</option>',
+    ...CATEGORIES.map((c) => `<option ${c === state.category ? 'selected' : ''}>${esc(c)}</option>`)].join('');
+  const sortOptions = [['expiry', 'Ablaufdatum'], ['name', 'Name'], ['category', 'Kategorie']]
+    .map(([v, l]) => `<option value="${v}" ${v === state.sort ? 'selected' : ''}>${l}</option>`).join('');
+
+  $('#view-vorrat').innerHTML = `
+    ${summaryCard()}
+    ${backupReminderCard()}
+    ${calendarReminderCard()}
+    <button class="btn btn-block btn-primary btn-large" data-action="add"><span aria-hidden="true">＋</span> Artikel hinzufügen</button>
+    ${state.items.length ? `
+    <div class="controls">
+      <label class="field">
+        <span class="label">Suchen</span>
+        <input type="search" id="search" value="${esc(state.search)}" placeholder="z. B. Wasser" autocomplete="off" enterkeyhint="search">
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span class="label">Kategorie</span>
+          <select id="filter-category" aria-label="Kategorie">${catOptions}</select>
+        </label>
+        <label class="field">
+          <span class="label">Sortieren nach</span>
+          <select id="sort" aria-label="Sortieren nach">${sortOptions}</select>
+        </label>
+      </div>
+    </div>` : ''}
+    <div id="list-area">${listAreaHtml()}</div>
+  `;
+}
+
+// ---------- Bottom-Sheet / Dialoge ----------
+
+let sheetResolve = null;
+let lastFocus = null;
+
+function openSheet(html, { onOpen } = {}) {
+  const sheet = $('#sheet');
+  lastFocus = document.activeElement;
+  $('#sheet-body').innerHTML = html;
+  sheet.hidden = false;
+  document.body.classList.add('sheet-open');
+  $('#sheet-body').scrollTop = 0;
+  const first = $('#sheet-body h2');
+  if (first) { first.setAttribute('tabindex', '-1'); first.focus({ preventScroll: true }); }
+  if (onOpen) onOpen($('#sheet-body'));
+}
+
+function closeSheet(value) {
+  $('#sheet').hidden = true;
+  $('#sheet-body').innerHTML = '';
+  document.body.classList.remove('sheet-open');
+  if (sheetResolve) { const r = sheetResolve; sheetResolve = null; r(value); }
+  if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
+}
+
+/** Rückfrage mit großen, eindeutig beschrifteten Knöpfen. */
+function confirmDialog({ title, text, ok = 'Ja', cancel = 'Abbrechen', danger = false }) {
+  return new Promise((resolve) => {
+    openSheet(`<h2>${esc(title)}</h2>
+      ${text ? `<p>${text}</p>` : ''}
+      <div class="btn-col">
+        <button class="btn btn-block ${danger ? 'btn-danger' : 'btn-primary'}" data-sheet-result="1">${esc(ok)}</button>
+        <button class="btn btn-block btn-secondary" data-sheet-result="0">${esc(cancel)}</button>
+      </div>`);
+    sheetResolve = (v) => resolve(v === '1');
+  });
+}
+
+// ---------- Formular: Artikel anlegen / bearbeiten ----------
+
+function knownLocations() {
+  return [...new Set(state.items.map((i) => (i.location || '').trim()).filter(Boolean))].sort();
+}
+
+function openItemForm(item, { isNew = !item || !item.id } = {}) {
+  const it = {
+    name: '', category: 'Sonstiges', quantity: 1, unit: 'Stück', expiry: '', location: '', note: '',
+    ...item,
+  };
+  const catOpts = CATEGORIES.map((c) => `<option ${c === it.category ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const unitOpts = UNITS.map((u) => `<option ${u === it.unit ? 'selected' : ''}>${esc(u)}</option>`).join('');
+  const locOpts = knownLocations().map((l) => `<option value="${esc(l)}"></option>`).join('');
+
+  openSheet(`
+    <h2>${isNew ? 'Neuer Artikel' : 'Artikel bearbeiten'}</h2>
+    <form id="item-form" novalidate>
+      <label class="field">
+        <span class="label">Name <span class="req">(Pflicht)</span></span>
+        <input name="name" type="text" value="${esc(it.name)}" required autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="z. B. Mineralwasser">
+        <span class="error" id="err-name" hidden>Bitte einen Namen eingeben.</span>
+      </label>
+      <label class="field">
+        <span class="label">Kategorie</span>
+        <select name="category" aria-label="Kategorie">${catOpts}</select>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span class="label">Menge</span>
+          <input name="quantity" type="text" inputmode="decimal" value="${esc(fmtQty(it.quantity))}" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="label">Einheit</span>
+          <select name="unit" aria-label="Einheit">${unitOpts}</select>
+        </label>
+      </div>
+      <span class="error" id="err-quantity" hidden>Bitte eine Zahl eingeben, z. B. 6 oder 1,5.</span>
+      <label class="field">
+        <span class="label">Haltbar bis (Ablaufdatum)</span>
+        <input name="expiry" type="date" value="${esc(it.expiry)}" min="2000-01-01" max="2099-12-31">
+        <span class="hint">Steht auf der Packung, meist als „Mindestens haltbar bis“. Leer lassen, wenn es kein Datum gibt.</span>
+      </label>
+      <button type="button" class="btn btn-link" data-action="clear-date" ${it.expiry ? '' : 'hidden'}>Datum entfernen</button>
+      <label class="field">
+        <span class="label">Lagerort <span class="opt">(freiwillig)</span></span>
+        <input name="location" type="text" value="${esc(it.location)}" list="locations" autocomplete="off" placeholder="z. B. Keller, Regal links">
+        <datalist id="locations">${locOpts}</datalist>
+      </label>
+      <label class="field">
+        <span class="label">Notiz <span class="opt">(freiwillig)</span></span>
+        <textarea name="note" rows="2">${esc(it.note)}</textarea>
+      </label>
+      <div class="btn-col">
+        <button type="submit" class="btn btn-block btn-primary btn-large">Speichern</button>
+        <button type="button" class="btn btn-block btn-secondary" data-sheet-result="">Abbrechen</button>
+        ${isNew ? '' : `<button type="button" class="btn btn-block btn-danger-outline" data-action="delete" data-id="${esc(it.id)}">Artikel löschen</button>`}
+      </div>
+    </form>`, {
+    onOpen(root) {
+      const form = $('#item-form', root);
+      const dateInput = form.elements.expiry;
+      const clearBtn = $('[data-action="clear-date"]', root);
+      dateInput.addEventListener('change', () => { clearBtn.hidden = !dateInput.value; });
+      clearBtn.addEventListener('click', () => { dateInput.value = ''; clearBtn.hidden = true; });
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = form.elements.name.value.trim();
+        const qty = parseQuantity(form.elements.quantity.value);
+        const expiry = form.elements.expiry.value;
+        $('#err-name', root).hidden = !!name;
+        $('#err-quantity', root).hidden = !Number.isNaN(qty);
+        if (!name) { form.elements.name.focus(); return; }
+        if (Number.isNaN(qty)) { form.elements.quantity.focus(); return; }
+        const now = new Date().toISOString();
+        const saved = {
+          ...it,
+          id: it.id || db.newId(),
+          name,
+          category: form.elements.category.value,
+          quantity: qty,
+          unit: form.elements.unit.value,
+          expiry: isValidIsoDate(expiry) ? expiry : '',
+          location: form.elements.location.value.trim(),
+          note: form.elements.note.value.trim(),
+          createdAt: it.createdAt || now,
+          updatedAt: now,
+        };
+        await saveItem(saved);
+        closeSheet();
+        toast(isNew ? `„${saved.name}“ wurde hinzugefügt.` : 'Änderungen gespeichert.');
+        if (state.view !== 'vorrat') render(); else renderVorrat();
+      });
+    },
+  });
+}
+
+async function deleteWithConfirm(id) {
+  const it = state.items.find((x) => x.id === id);
+  if (!it) return;
+  const ok = await confirmDialog({
+    title: 'Artikel löschen?',
+    text: `Möchten Sie <b>„${esc(it.name)}“</b> wirklich löschen? Das kann nicht rückgängig gemacht werden.`,
+    ok: 'Ja, löschen', cancel: 'Nein, behalten', danger: true,
+  });
+  if (!ok) return;
+  await removeItem(id);
+  toast(`„${it.name}“ wurde gelöscht.`);
+  render();
+}
+
+// ---------- Verbraucht / Menge verringern ----------
+
+function openConsume(id) {
+  const it = state.items.find((x) => x.id === id);
+  if (!it) return;
+  const step = (it.unit === 'Liter' || it.unit === 'kg') ? 0.5 : 1;
+  let value = it.quantity;
+  openSheet(`
+    <h2>${esc(it.name)}</h2>
+    <p>Wie viel ist <b>noch da</b>? Tippen Sie auf <b>Minus</b>, wenn Sie etwas verbraucht haben.</p>
+    <div class="stepper" role="group" aria-label="Menge">
+      <button type="button" class="btn btn-step" data-step="-1" aria-label="Weniger">−</button>
+      <output id="consume-value" aria-live="polite"></output>
+      <button type="button" class="btn btn-step" data-step="1" aria-label="Mehr">+</button>
+    </div>
+    <div class="btn-col">
+      <button type="button" class="btn btn-block btn-primary btn-large" data-action="consume-save">Speichern</button>
+      <button type="button" class="btn btn-block btn-danger-outline" data-action="consume-all">Alles verbraucht – Artikel entfernen</button>
+      <button type="button" class="btn btn-block btn-secondary" data-sheet-result="">Abbrechen</button>
+    </div>`, {
+    onOpen(root) {
+      const out = $('#consume-value', root);
+      const show = () => { out.textContent = `${fmtQty(value)} ${it.unit}`; };
+      show();
+      root.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
+        value = Math.max(0, Math.round((value + Number(b.dataset.step) * step) * 1000) / 1000);
+        show();
+      }));
+      $('[data-action="consume-save"]', root).addEventListener('click', async () => {
+        if (value === 0) {
+          closeSheet();
+          const ok = await confirmDialog({
+            title: 'Nichts mehr da?',
+            text: `Soll <b>„${esc(it.name)}“</b> aus der Liste entfernt werden?`,
+            ok: 'Ja, entfernen', cancel: 'Nein, mit Menge 0 behalten', danger: true,
+          });
+          if (ok) { await removeItem(it.id); toast(`„${it.name}“ wurde entfernt.`); }
+          else { await saveItem({ ...it, quantity: 0, updatedAt: new Date().toISOString() }); }
+          render();
+          return;
+        }
+        await saveItem({ ...it, quantity: value, updatedAt: new Date().toISOString() });
+        closeSheet();
+        toast(`Noch da: ${fmtQty(value)} ${it.unit}`);
+        render();
+      });
+      $('[data-action="consume-all"]', root).addEventListener('click', async () => {
+        closeSheet();
+        const ok = await confirmDialog({
+          title: 'Alles verbraucht?',
+          text: `<b>„${esc(it.name)}“</b> wird aus der Liste entfernt.`,
+          ok: 'Ja, entfernen', cancel: 'Abbrechen', danger: true,
+        });
+        if (!ok) return;
+        await removeItem(it.id);
+        toast(`„${it.name}“ wurde entfernt.`);
+        render();
+      });
+    },
+  });
+}
+
+// ---------- Ansicht: Checkliste ----------
+
+function renderCheckliste() {
+  const persons = state.settings.persons;
+  const groups = BBK_GROUPS.map((g, gi) => {
+    const rows = g.items.map((bi, ii) => {
+      const have = state.items.some((it) => it.bbkKey === bi.key);
+      const q = scaledQuantity(bi, g, persons);
+      return `<li class="check-item ${have ? 'have' : ''}">
+        <div class="check-text">
+          <p class="check-name">${have ? '<span class="tick" aria-hidden="true">✓</span> ' : ''}${esc(bi.name)}</p>
+          <p class="check-qty">Vorschlag: ${fmtQty(q)} ${esc(bi.unit)}${have ? ' · <b>schon im Vorrat</b>' : ''}</p>
+        </div>
+        <button class="btn ${have ? 'btn-secondary' : 'btn-primary'}" data-action="take-bbk" data-g="${gi}" data-i="${ii}">${have ? 'Noch einmal' : 'Übernehmen'}</button>
+      </li>`;
+    }).join('');
+    const haveCount = g.items.filter((bi) => state.items.some((it) => it.bbkKey === bi.key)).length;
+    return `<section class="card check-group">
+      <h2>${esc(g.title)}</h2>
+      <p class="hint">${esc(g.hint)}</p>
+      <p class="progress">${haveCount} von ${g.items.length} im Vorrat</p>
+      <ul class="check-list">${rows}</ul>
+    </section>`;
+  }).join('');
+
+  $('#view-checkliste').innerHTML = `
+    <section class="card card-info">
+      <p>Diese Liste zeigt, was für <b>10 Tage</b> empfohlen wird – berechnet für
+      <b>${persons} ${plural(persons, 'Person', 'Personen')}</b>.
+      Tippen Sie auf <b>„Übernehmen“</b>, tragen Sie das Ablaufdatum ein und tippen Sie auf <b>„Speichern“</b>.</p>
+      <button class="btn btn-link" data-action="goto-settings">Personenzahl ändern</button>
+    </section>
+    ${groups}
+    <p class="source">${esc(BBK_SOURCE)}. Die Mengen sind Richtwerte.</p>`;
+}
+
+function takeBbk(gi, ii) {
+  const g = BBK_GROUPS[gi]; const bi = g.items[ii];
+  openItemForm({
+    name: bi.name, category: bi.category, unit: bi.unit,
+    quantity: scaledQuantity(bi, g, state.settings.persons), bbkKey: bi.key,
+  }, { isNew: true });
+}
+
+// ---------- Ansicht: Kalender ----------
+
+function calendarMock() {
+  // Nachbildung dessen, was das iPhone zeigt – als „Screenshot-Hinweis“.
+  return `<figure class="mock" aria-label="So sieht das Fenster auf dem iPhone ungefähr aus">
+    <div class="mock-phone">
+      <div class="mock-bar"><span>Abbrechen</span><b class="mock-highlight">Alle hinzufügen</b></div>
+      <div class="mock-row">Notvorrat: Mineralwasser läuft ab</div>
+      <div class="mock-row">Notvorrat: Reis läuft ab</div>
+      <div class="mock-row mock-faint">…</div>
+    </div>
+    <figcaption>So ungefähr sieht es aus. Tippen Sie oben rechts auf <b>„Alle hinzufügen“</b>.</figcaption>
+  </figure>`;
+}
+
+function renderKalender() {
+  const pending = itemsNeedingExport(state.items, state.settings.alarmDays, today());
+  const all = exportableItems(state.items, today());
+  const a = state.settings.alarmDays;
+  const statusHtml = all.length === 0
+    ? '<p>Es gibt noch keine Artikel mit Ablaufdatum in der Zukunft.</p>'
+    : pending.length === 0
+      ? `<p class="summary-big">✓ Alle Erinnerungen sind im Kalender</p><p>${all.length} ${plural(all.length, 'Artikel', 'Artikel')} mit Erinnerung.</p>`
+      : `<p class="summary-big">${pending.length} ${plural(pending.length, 'Artikel ist', 'Artikel sind')} neu oder geändert</p>
+         <ul class="plain">${pending.slice(0, 6).map((it) => `<li>${esc(it.name)} – ${formatDate(it.expiry)}</li>`).join('')}${pending.length > 6 ? `<li>… und ${pending.length - 6} weitere</li>` : ''}</ul>`;
+
+  $('#view-kalender').innerHTML = `
+    <section class="card">
+      <h2>Erinnerungen im iPhone-Kalender</h2>
+      <p>Die App trägt für jeden Artikel einen Termin am Ablauftag in Ihren Kalender ein.
+      Ihr iPhone erinnert Sie dann <b>${a} Tage vorher</b> und <b>am Ablauftag</b>, jeweils um 9 Uhr.</p>
+    </section>
+    <section class="card ${pending.length ? 'card-soon' : 'card-ok'}">
+      ${statusHtml}
+      <button class="btn btn-block btn-primary btn-large" data-action="export-new" ${pending.length ? '' : 'disabled'}>Neue Erinnerungen zum Kalender hinzufügen</button>
+    </section>
+    <section class="card">
+      <h2>So geht es</h2>
+      <ol class="steps">
+        <li>Tippen Sie auf den blauen Knopf oben.</li>
+        <li>Es öffnet sich ein Fenster mit Ihren Terminen. Tippen Sie oben rechts auf <b>„Alle hinzufügen“</b>.</li>
+        <li>Wechseln Sie zurück zur App Notvorrat und tippen Sie auf <b>„Ja, hat geklappt“</b>.</li>
+      </ol>
+      ${calendarMock()}
+      <p class="hint">Haben Sie einen Artikel verbraucht? Den Termin im Kalender können Sie dann einfach ignorieren oder löschen.</p>
+    </section>
+    <details class="card">
+      <summary>Weitere Möglichkeiten</summary>
+      <p>Falls Termine im Kalender fehlen, können Sie alle Erinnerungen noch einmal übergeben.
+      Bereits vorhandene Termine werden dabei normalerweise aktualisiert und nicht verdoppelt.</p>
+      <button class="btn btn-block btn-secondary" data-action="export-all" ${all.length ? '' : 'disabled'}>Alle Erinnerungen noch einmal übergeben</button>
+    </details>`;
+}
+
+/** Ablauf: Datei vorbereiten → übergeben → nachfragen, ob es geklappt hat. */
+async function startExport(items) {
+  if (items.length === 0) return;
+  const alarmDays = state.settings.alarmDays;
+  const ics = buildIcs(items, { alarmDays });
+  const standalone = isStandalone();
+
+  openSheet(`<h2>Erinnerungen übergeben</h2><p>Einen Moment bitte …</p>`);
+  let primaryHref; let primaryTarget = '';
+  if (standalone) {
+    // Vom Home-Bildschirm: in Safari öffnen (dort funktioniert die Kalendervorschau zuverlässig).
+    primaryHref = kalenderPageUrl(encodePayload(items, alarmDays));
+    primaryTarget = 'target="_blank" rel="noopener"';
+  } else {
+    primaryHref = (await prepareCalendarUrl(ics)).url;
+  }
+  const n = items.length;
+
+  openSheet(`
+    <h2>Erinnerungen übergeben</h2>
+    <p>${n} ${plural(n, 'Termin wird', 'Termine werden')} an Ihren Kalender übergeben.</p>
+    <ol class="steps">
+      <li>Tippen Sie auf <b>„Zum Kalender“</b>.${standalone ? ' Safari öffnet sich. Tippen Sie dort auf den großen blauen Knopf.' : ''}</li>
+      <li>Tippen Sie oben rechts auf <b>„Alle hinzufügen“</b>.</li>
+      <li>Kommen Sie hierher zurück und tippen Sie auf <b>„Ja, hat geklappt“</b>.</li>
+    </ol>
+    <a class="btn btn-block btn-primary btn-large" id="cal-go" href="${esc(primaryHref)}" ${primaryTarget}>Zum Kalender</a>
+    <div id="cal-confirm" class="btn-col">
+      <p class="question">Sind die Termine jetzt im Kalender?</p>
+      <button class="btn btn-block btn-ok" data-action="cal-yes">Ja, hat geklappt</button>
+      <button class="btn btn-block btn-secondary" data-action="cal-no">Nein, hat nicht geklappt</button>
+    </div>
+    <div id="cal-alt" hidden>
+      <h3>Andere Möglichkeiten</h3>
+      <p>1. <b>Teilen:</b> Im Teilen-Menü <b>„Kalender“</b> wählen, falls vorhanden. Sonst <b>„In Dateien sichern“</b>,
+      dann die App <b>Dateien</b> öffnen, die Datei <b>${ICS_FILENAME}</b> antippen und <b>„Alle hinzufügen“</b> wählen.</p>
+      <button class="btn btn-block btn-primary" data-action="cal-share">Datei teilen …</button>
+      ${standalone ? `<p>2. <b>Direkt hier öffnen:</b></p><button class="btn btn-block btn-secondary" data-action="cal-inapp">Kalenderdatei hier öffnen</button>` : ''}
+      <p>${standalone ? '3' : '2'}. <b>Herunterladen:</b> Die Datei landet im Ordner „Downloads“ der App Dateien.</p>
+      <button class="btn btn-block btn-secondary" data-action="cal-download">Datei herunterladen</button>
+    </div>
+    <button class="btn btn-block btn-link" data-sheet-result="">Abbrechen</button>`, {
+    onOpen(root) {
+      $('[data-action="cal-yes"]', root).addEventListener('click', async () => {
+        const updated = items.map((it) => markExported(state.items.find((x) => x.id === it.id) || it, alarmDays));
+        await db.putItems(updated);
+        for (const u of updated) {
+          const i = state.items.findIndex((x) => x.id === u.id);
+          if (i >= 0) state.items[i] = u;
+        }
+        closeSheet();
+        toast('Prima! Die Erinnerungen sind gespeichert.');
+        render();
+      });
+      $('[data-action="cal-no"]', root).addEventListener('click', () => {
+        $('#cal-alt', root).hidden = false;
+        $('#cal-alt', root).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      $('[data-action="cal-share"]', root).addEventListener('click', async () => {
+        const res = await shareOrDownload(icsFile(ics), { title: 'Notvorrat – Erinnerungen' });
+        if (res === 'downloaded') toast('Die Datei wurde heruntergeladen.');
+      });
+      $('[data-action="cal-download"]', root).addEventListener('click', () => {
+        downloadBlob(icsFile(ics), ICS_FILENAME);
+      });
+      const inapp = $('[data-action="cal-inapp"]', root);
+      if (inapp) {
+        inapp.addEventListener('click', async () => {
+          const { url } = await prepareCalendarUrl(ics);
+          window.location.href = url;
+        });
+      }
+    },
+  });
+}
+
+// ---------- Ansicht: Einstellungen & Sicherung ----------
+
+function selectOptions(values, current, label) {
+  return values.map((v) => `<option value="${v}" ${v === current ? 'selected' : ''}>${label(v)}</option>`).join('');
+}
+
+function renderEinstellungen() {
+  const s = state.settings;
+  let backupInfo = 'Sie haben noch keine Sicherung gemacht.';
+  if (state.lastBackupAt) {
+    const d = daysBetween(state.lastBackupAt.slice(0, 10), today());
+    backupInfo = `Letzte Sicherung: <b>${formatDate(state.lastBackupAt.slice(0, 10))}</b> (${d === 0 ? 'heute' : d === 1 ? 'gestern' : `vor ${d} Tagen`}).`;
+  }
+  const warnValues = [...new Set([7, 14, 30, 45, 60, 90, s.warnDays])].sort((a, b) => a - b);
+  const alarmValues = [...new Set([3, 7, 14, 21, 30, s.alarmDays])].sort((a, b) => a - b);
+
+  $('#view-einstellungen').innerHTML = `
+    <section class="card" id="backup-section">
+      <h2>Datensicherung</h2>
+      <p>${backupInfo}</p>
+      <p>Tippen Sie auf <b>„Sicherung erstellen“</b> und dann im Teilen-Menü auf <b>„In Dateien sichern“</b>.
+      Wählen Sie <b>iCloud Drive</b> und tippen Sie auf <b>„Sichern“</b>.</p>
+      <button class="btn btn-block btn-primary btn-large" data-action="backup">Sicherung erstellen</button>
+      <p class="hint">Wiederherstellen: Die Sicherungsdatei auswählen. Achtung, die aktuelle Liste wird dabei ersetzt.</p>
+      <label class="btn btn-block btn-secondary file-btn">
+        Sicherung wiederherstellen …
+        <input type="file" id="restore-input" accept=".json,application/json">
+      </label>
+    </section>
+    <section class="card">
+      <h2>Farben in der Liste</h2>
+      <label class="field">
+        <span class="label">Orange markieren, wenn ein Artikel abläuft innerhalb von</span>
+        <select id="set-warn" aria-label="Orange markieren, wenn ein Artikel abläuft innerhalb von">${selectOptions(warnValues, s.warnDays, (v) => `${v} Tagen`)}</select>
+      </label>
+      <ul class="legend">
+        <li><span class="dot dot-expired"></span> Rot: abgelaufen</li>
+        <li><span class="dot dot-soon"></span> Orange: läuft heute oder bald ab</li>
+        <li><span class="dot dot-ok"></span> Grün: alles in Ordnung</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2>Kalender-Erinnerung</h2>
+      <label class="field">
+        <span class="label">Erinnern vor dem Ablaufdatum</span>
+        <select id="set-alarm" aria-label="Erinnern vor dem Ablaufdatum">${selectOptions(alarmValues, s.alarmDays, (v) => `${v} Tage vorher`)}</select>
+      </label>
+      <p class="hint">Zusätzlich gibt es immer eine Erinnerung am Ablauftag. Nach einer Änderung bitte die Erinnerungen
+      im Bereich „Kalender“ neu übergeben.</p>
+    </section>
+    <section class="card">
+      <h2>Checkliste</h2>
+      <label class="field">
+        <span class="label">Personen im Haushalt</span>
+        <select id="set-persons" aria-label="Personen im Haushalt">${selectOptions([1, 2, 3, 4, 5, 6], s.persons, (v) => `${v} ${plural(v, 'Person', 'Personen')}`)}</select>
+      </label>
+    </section>
+    <section class="card">
+      <h2>Hilfe</h2>
+      <a class="btn btn-block btn-secondary" href="anleitung.html">Anleitung anzeigen</a>
+      <p class="hint">Alle Daten bleiben auf diesem iPhone. Die App funktioniert auch ohne Internet.</p>
+      <p class="hint">Version ${APP_VERSION}</p>
+    </section>`;
+}
+
+async function makeBackup() {
+  const data = {
+    app: 'notvorrat',
+    format: 1,
+    exportedAt: new Date().toISOString(),
+    settings: state.settings,
+    items: state.items,
+  };
+  const name = `notvorrat-sicherung-${today()}.json`;
+  const file = new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' });
+  const res = await shareOrDownload(file, { title: 'Notvorrat – Sicherung' });
+  if (res === 'cancelled') { toast('Sicherung abgebrochen.'); return; }
+  state.lastBackupAt = new Date().toISOString();
+  await db.setMeta('lastBackupAt', state.lastBackupAt);
+  toast(res === 'downloaded' ? 'Sicherung wurde heruntergeladen.' : 'Sicherung erstellt. Danke!');
+  render();
+}
+
+/** Prüft und bereinigt eine Sicherungsdatei. Wirft bei ungültigem Inhalt. */
+export function parseBackup(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('Die Datei ist keine gültige Sicherung.'); }
+  if (!data || data.app !== 'notvorrat' || !Array.isArray(data.items)) {
+    throw new Error('Diese Datei ist keine Notvorrat-Sicherung.');
+  }
+  const items = data.items.filter((x) => x && typeof x.name === 'string' && x.name.trim()).map((x) => {
+    const q = typeof x.quantity === 'number' ? x.quantity : parseQuantity(x.quantity);
+    return {
+      ...x,
+      id: typeof x.id === 'string' && x.id ? x.id : db.newId(),
+      name: x.name.trim(),
+      category: CATEGORIES.includes(x.category) ? x.category : 'Sonstiges',
+      unit: UNITS.includes(x.unit) ? x.unit : 'Stück',
+      quantity: Number.isFinite(q) && q >= 0 ? q : 1,
+      expiry: isValidIsoDate(x.expiry) ? x.expiry : '',
+      location: typeof x.location === 'string' ? x.location : '',
+      note: typeof x.note === 'string' ? x.note : '',
+    };
+  });
+  const s = data.settings || {};
+  const settings = {
+    warnDays: Number.isInteger(s.warnDays) && s.warnDays > 0 ? s.warnDays : DEFAULT_SETTINGS.warnDays,
+    alarmDays: Number.isInteger(s.alarmDays) && s.alarmDays > 0 ? s.alarmDays : DEFAULT_SETTINGS.alarmDays,
+    persons: Number.isInteger(s.persons) && s.persons > 0 ? s.persons : DEFAULT_SETTINGS.persons,
+  };
+  return { items, settings, exportedAt: data.exportedAt };
+}
+
+async function restoreBackup(file) {
+  let parsed;
+  try {
+    parsed = parseBackup(await file.text());
+  } catch (e) {
+    await confirmDialog({ title: 'Das hat nicht geklappt', text: esc(e.message), ok: 'OK', cancel: 'Schließen' });
+    return;
+  }
+  const when = parsed.exportedAt && isValidIsoDate(String(parsed.exportedAt).slice(0, 10))
+    ? ` vom <b>${formatDateLong(parsed.exportedAt.slice(0, 10))}</b>` : '';
+  const ok = await confirmDialog({
+    title: 'Sicherung wiederherstellen?',
+    text: `Die Sicherung${when} enthält <b>${parsed.items.length} Artikel</b>.
+      Ihre aktuelle Liste (${state.items.length} Artikel) wird dadurch <b>ersetzt</b>.`,
+    ok: 'Ja, wiederherstellen', cancel: 'Abbrechen', danger: true,
+  });
+  if (!ok) return;
+  await db.replaceAll(parsed.items, { settings: parsed.settings });
+  await load();
+  toast(`${parsed.items.length} Artikel wiederhergestellt.`);
+  showView('vorrat');
+}
+
+// ---------- Ereignisse ----------
+
+function bindEvents() {
+  document.querySelector('.tabbar').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-view]');
+    if (b) showView(b.dataset.view);
+  });
+
+  document.addEventListener('click', async (e) => {
+    const res = e.target.closest('[data-sheet-result]');
+    if (res) { closeSheet(res.dataset.sheetResult); return; }
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const { action, id } = el.dataset;
+    switch (action) {
+      case 'add': openItemForm(null); break;
+      case 'edit': openItemForm(state.items.find((x) => x.id === id), { isNew: false }); break;
+      case 'delete': closeSheet(); await deleteWithConfirm(id); break;
+      case 'consume': openConsume(id); break;
+      case 'show-attention': state.onlyAttention = true; state.search = ''; state.category = ''; state.sort = 'expiry'; renderVorrat(); break;
+      case 'reset-filter': state.onlyAttention = false; state.search = ''; state.category = ''; renderVorrat(); break;
+      case 'goto-kalender': showView('kalender'); break;
+      case 'goto-settings': showView('einstellungen'); break;
+      case 'backup': await makeBackup(); break;
+      case 'snooze-backup': {
+        const d = new Date(); d.setDate(d.getDate() + 7);
+        state.backupSnoozeUntil = todayIso(d);
+        await db.setMeta('backupSnoozeUntil', state.backupSnoozeUntil);
+        renderVorrat();
+        break;
+      }
+      case 'take-bbk': takeBbk(Number(el.dataset.g), Number(el.dataset.i)); break;
+      case 'export-new': await startExport(itemsNeedingExport(state.items, state.settings.alarmDays, today())); break;
+      case 'export-all': await startExport(exportableItems(state.items, today())); break;
+      default: break;
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'search') {
+      state.search = e.target.value;
+      renderList();
+    }
+  });
+
+  document.addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t.id === 'filter-category') { state.category = t.value; renderList(); }
+    if (t.id === 'sort') { state.sort = t.value; renderList(); }
+    if (t.id === 'set-warn') { state.settings.warnDays = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
+    if (t.id === 'set-alarm') { state.settings.alarmDays = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
+    if (t.id === 'set-persons') { state.settings.persons = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
+    if (t.id === 'restore-input' && t.files && t.files[0]) {
+      const f = t.files[0];
+      t.value = '';
+      await restoreBackup(f);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet();
+  });
+
+  // Beim Zurückkehren in die App (z. B. nach Mitternacht) neu zeichnen, damit die Farben stimmen.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && $('#sheet').hidden) render();
+  });
+}
+
+// ---------- Start ----------
+
+async function init() {
+  try {
+    await load();
+  } catch (e) {
+    $('#view-vorrat').innerHTML = `<section class="card card-expired"><h2>Fehler beim Laden</h2>
+      <p>Die Daten konnten nicht geladen werden. Bitte die App schließen und neu öffnen.</p>
+      <p class="hint">${esc(e && e.message)}</p></section>`;
+    return;
+  }
+  bindEvents();
+  showView('vorrat', { scroll: false });
+  db.requestPersistence();
+  document.documentElement.dataset.ready = '1';
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => { /* offline-Funktion nicht verfügbar */ });
+  }
+}
+
+init();

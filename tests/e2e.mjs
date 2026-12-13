@@ -1,0 +1,459 @@
+// End-to-End-Test im echten Browser (Chromium mit iPhone-Emulation, Zeitzone Europe/Berlin).
+// Prüft: Anlegen/Bearbeiten/Löschen, Farblogik, Suche/Filter, Persistenz nach Browser-Neustart,
+// Offline-Start, Kalender-Export (.ics), Safari-Übergabeseite, Sicherung/Wiederherstellung, Checkliste.
+// Aufruf: npm run test:e2e
+import { createRequire } from 'node:module';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { startServer } from '../tools/serve.mjs';
+import { todayIso, addDays } from '../js/dates.js';
+import { encodePayload } from '../js/calendar-delivery.js';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+const ICAL = require('ical.js');
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OUT = join(HERE, 'out');
+mkdirSync(OUT, { recursive: true });
+const SHOTS = join(HERE, '..', 'docs', 'screenshots');
+mkdirSync(SHOTS, { recursive: true });
+
+const PORT = 8765;
+const URL_APP = `http://localhost:${PORT}/notvorrat/`;
+const T = todayIso();
+const userDataDir = mkdtempSync(join(tmpdir(), 'notvorrat-e2e-'));
+
+let passed = 0;
+
+/** Screenshot für die Doku: Toast ausblenden, nach oben scrollen. */
+async function shot(p, name) {
+  await p.evaluate(() => {
+    const t = document.getElementById('toast'); if (t) t.hidden = true;
+    window.scrollTo(0, 0);
+    const sb = document.getElementById('sheet-body'); if (sb) sb.scrollTop = 0;
+  });
+  await p.waitForTimeout(150);
+  await p.screenshot({ path: join(SHOTS, name) });
+}
+async function step(name, fn) {
+  process.stdout.write(`• ${name} … `);
+  await fn();
+  passed++;
+  console.log('ok');
+}
+
+const ctxOptions = (colorScheme = 'light') => ({
+  ...devices['iPhone 13'],
+  locale: 'de-DE',
+  timezoneId: 'Europe/Berlin',
+  colorScheme,
+  acceptDownloads: true,
+  serviceWorkers: 'allow',
+});
+
+async function launch(colorScheme) {
+  const ctx = await chromium.launchPersistentContext(userDataDir, ctxOptions(colorScheme));
+  const page = ctx.pages()[0] || await ctx.newPage();
+  page.on('pageerror', (e) => { console.error('\nSeitenfehler:', e); process.exitCode = 1; });
+  return { ctx, page };
+}
+
+async function openApp(page) {
+  await page.goto(URL_APP);
+  await page.waitForSelector('html[data-ready="1"]');
+}
+
+async function addItem(page, { name, category, quantity, unit, expiry, location }) {
+  await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+  const form = page.locator('#item-form');
+  await form.getByLabel('Name').fill(name);
+  if (category) await form.getByLabel('Kategorie', { exact: true }).selectOption(category);
+  if (quantity !== undefined) await form.getByLabel('Menge').fill(String(quantity));
+  if (unit) await form.getByLabel('Einheit').selectOption(unit);
+  if (expiry) await form.locator('input[name="expiry"]').fill(expiry);
+  if (location) await form.locator('input[name="location"]').fill(location);
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await page.waitForSelector('#sheet', { state: 'hidden' });
+}
+
+function cardFor(page, name) {
+  return page.locator('li.item', { has: page.locator('.item-name', { hasText: name }) });
+}
+
+const server = await startServer(PORT);
+let { ctx, page } = await launch('light');
+
+try {
+  await step('App startet, Service Worker übernimmt die Kontrolle', async () => {
+    await openApp(page);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 10000 })
+      .catch(async () => { await page.reload(); await page.waitForFunction(() => navigator.serviceWorker.controller !== null); });
+    await page.getByText('Willkommen!').waitFor();
+    await shot(page, '01-start-leer.png');
+  });
+
+  await step('Manifest und Icons sind korrekt eingebunden', async () => {
+    const manifest = await (await page.request.get(`${URL_APP}manifest.webmanifest`)).json();
+    assert.equal(manifest.display, 'standalone');
+    assert.equal(manifest.name, 'Notvorrat');
+    assert.ok(manifest.icons.some((i) => i.sizes === '512x512'));
+    const touch = await page.getAttribute('link[rel="apple-touch-icon"]', 'href');
+    assert.equal((await page.request.get(URL_APP + touch)).status(), 200);
+  });
+
+  const testItems = [
+    { name: 'Thunfisch', category: 'Konserven', quantity: 3, unit: 'Stück', expiry: addDays(T, -1), location: 'Keller' },
+    { name: 'H-Milch', category: 'Getränke', quantity: 2, unit: 'Liter', expiry: T },
+    { name: 'Zwieback', category: 'Trockenwaren', quantity: 2, unit: 'Packungen', expiry: addDays(T, 1) },
+    { name: 'Mineralwasser', category: 'Getränke', quantity: '12', unit: 'Liter', expiry: addDays(T, 30), location: 'Keller' },
+    { name: 'Reis', category: 'Trockenwaren', quantity: '1,5', unit: 'kg', expiry: addDays(T, 31) },
+    { name: 'Kerzen', category: 'Sonstiges', quantity: 10, unit: 'Stück' },
+  ];
+
+  await step('Artikel anlegen (inkl. Pflichtfeld-Prüfung)', async () => {
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+    await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
+    await page.getByText('Bitte einen Namen eingeben.').waitFor();
+    assert.equal(await page.getByText('Bitte eine Zahl eingeben', { exact: false }).isVisible(), false);
+    await page.locator('#item-form').getByRole('button', { name: 'Abbrechen' }).click();
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+    assert.equal(await page.getByText('Bitte einen Namen eingeben.').isVisible(), false, 'Fehlertext nur nach Fehler');
+    assert.equal(await page.getByRole('button', { name: 'Datum entfernen' }).isVisible(), false);
+    await page.locator('#item-form').getByRole('button', { name: 'Abbrechen' }).click();
+    for (const it of testItems) await addItem(page, it);
+    assert.equal(await page.locator('li.item').count(), 6);
+  });
+
+  await step('Farblogik: gestern rot, heute/morgen/30 Tage orange, 31 Tage grün', async () => {
+    const expect = {
+      Thunfisch: ['status-expired', 'Seit gestern abgelaufen'],
+      'H-Milch': ['status-soon', 'Läuft heute ab'],
+      Zwieback: ['status-soon', 'Läuft morgen ab'],
+      Mineralwasser: ['status-soon', 'Läuft in 30 Tagen ab'],
+      Reis: ['status-ok', 'Haltbar bis'],
+      Kerzen: ['status-none', 'Ohne Ablaufdatum'],
+    };
+    for (const [name, [cls, text]] of Object.entries(expect)) {
+      const c = cardFor(page, name);
+      assert.ok((await c.getAttribute('class')).includes(cls), `${name}: ${cls}`);
+      assert.ok((await c.locator('.item-status').innerText()).startsWith(text), `${name}: ${text}`);
+    }
+    const summary = await page.locator('.summary').innerText();
+    assert.match(summary, /1 Artikel ist abgelaufen/);
+    assert.match(summary, /3 Artikel laufen bald ab/);
+  });
+
+  await step('Sortierung nach Ablaufdatum (ohne Datum zuletzt)', async () => {
+    const names = await page.locator('.item-name').allInnerTexts();
+    assert.deepEqual(names, ['Thunfisch', 'H-Milch', 'Zwieback', 'Mineralwasser', 'Reis', 'Kerzen']);
+    await page.getByLabel('Sortieren nach').selectOption('name');
+    assert.equal((await page.locator('.item-name').allInnerTexts())[0], 'H-Milch');
+    await page.getByLabel('Sortieren nach').selectOption('expiry');
+    await shot(page, '02-liste.png');
+  });
+
+  await step('Suche und Kategorie-Filter', async () => {
+    await page.getByLabel('Suchen').fill('wasser');
+    assert.deepEqual(await page.locator('.item-name').allInnerTexts(), ['Mineralwasser']);
+    await page.getByLabel('Suchen').fill('keller'); // findet auch Lagerort
+    assert.equal(await page.locator('li.item').count(), 2);
+    await page.getByLabel('Suchen').fill('');
+    await page.getByLabel('Kategorie', { exact: true }).selectOption('Getränke');
+    assert.deepEqual(await page.locator('.item-name').allInnerTexts(), ['H-Milch', 'Mineralwasser']);
+    await page.getByLabel('Kategorie', { exact: true }).selectOption('');
+    await page.getByRole('button', { name: 'Diese Artikel anzeigen' }).click();
+    assert.equal(await page.locator('li.item').count(), 4);
+    await page.getByRole('button', { name: 'Alle zeigen' }).click();
+    assert.equal(await page.locator('li.item').count(), 6);
+  });
+
+  await step('Menge verringern („Verbraucht …“)', async () => {
+    await cardFor(page, 'Mineralwasser').getByRole('button', { name: 'Verbraucht …' }).click();
+    await page.getByRole('button', { name: 'Weniger' }).click();
+    await page.getByRole('button', { name: 'Weniger' }).click();
+    assert.equal(await page.locator('#consume-value').innerText(), '11 Liter');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForSelector('#sheet', { state: 'hidden' });
+    assert.match(await cardFor(page, 'Mineralwasser').locator('.item-meta').innerText(), /^11 Liter/);
+    await shot(page, '03-nach-verbrauch.png');
+  });
+
+  await step('Bearbeiten und Löschen mit Rückfrage', async () => {
+    await cardFor(page, 'Kerzen').getByRole('button', { name: 'Bearbeiten' }).click();
+    await page.locator('#item-form input[name="name"]').fill('Teelichter');
+    await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForSelector('#sheet', { state: 'hidden' });
+    await cardFor(page, 'Teelichter').waitFor();
+    // Löschen – erst abbrechen, dann bestätigen
+    await cardFor(page, 'Teelichter').getByRole('button', { name: 'Bearbeiten' }).click();
+    await page.getByRole('button', { name: 'Artikel löschen' }).click();
+    await page.getByText('Artikel löschen?').waitFor();
+    await page.getByRole('button', { name: 'Nein, behalten' }).click();
+    assert.equal(await cardFor(page, 'Teelichter').count(), 1);
+    await cardFor(page, 'Teelichter').getByRole('button', { name: 'Bearbeiten' }).click();
+    await page.getByRole('button', { name: 'Artikel löschen' }).click();
+    await page.getByRole('button', { name: 'Ja, löschen' }).click();
+    await page.waitForSelector('#sheet', { state: 'hidden' });
+    await cardFor(page, 'Teelichter').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('li.item').count(), 5);
+  });
+
+  await step('Persistenz: Browser komplett schließen und neu starten', async () => {
+    await ctx.close();
+    ({ ctx, page } = await launch('light'));
+    await openApp(page);
+    assert.equal(await page.locator('li.item').count(), 5);
+    assert.match(await cardFor(page, 'Mineralwasser').locator('.item-meta').innerText(), /^11 Liter/);
+  });
+
+  await step('Offline-Start (kein Netz, Server sogar gestoppt)', async () => {
+    await ctx.setOffline(true);
+    await page.reload();
+    await page.waitForSelector('html[data-ready="1"]');
+    assert.equal(await page.locator('li.item').count(), 5);
+    // Auch Anleitung und Checkliste offline
+    await page.locator('.tabbar').getByRole('button', { name: 'Checkliste' }).click();
+    await page.getByText('Getränke – 20 Liter pro Person').waitFor();
+    await page.goto(`${URL_APP}anleitung.html`);
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    // Neustart des Browsers im Offline-Zustand
+    await ctx.close();
+    await new Promise((r) => server.close(r));
+    ({ ctx, page } = await launch('light'));
+    await ctx.setOffline(true);
+    await openApp(page);
+    assert.equal(await page.locator('li.item').count(), 5);
+    await addItem(page, { name: 'Offline-Test', category: 'Sonstiges', quantity: 1, unit: 'Stück', expiry: addDays(T, 100) });
+    assert.equal(await page.locator('li.item').count(), 6);
+    await ctx.setOffline(false);
+    await new Promise((r) => server.listen(PORT, r));
+  });
+
+  let icsText;
+  await step('Kalender: neue Erinnerungen exportieren (.ics über Service-Worker-Adresse)', async () => {
+    await page.locator('.tabbar').getByRole('button', { name: 'Kalender' }).click();
+    await page.getByText('5 Artikel sind neu oder geändert').waitFor();
+    await shot(page, '04-kalender.png');
+    await page.getByRole('button', { name: 'Neue Erinnerungen zum Kalender hinzufügen' }).click();
+    const link = page.getByRole('link', { name: 'Zum Kalender' });
+    await link.waitFor();
+    const href = await link.getAttribute('href');
+    assert.match(href, /\/notvorrat\/kalender\.ics\?t=[0-9a-f]{16}$/);
+    // Antwort des Service Workers prüfen: Dateityp text/calendar
+    const head = await page.evaluate(async (u) => {
+      const r = await fetch(u);
+      return { status: r.status, type: r.headers.get('content-type'), body: await r.text() };
+    }, href);
+    assert.equal(head.status, 200);
+    assert.match(head.type, /^text\/calendar/);
+    await shot(page, '05-kalender-uebergabe.png');
+    const [dl] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    const file = join(OUT, 'export.ics');
+    await dl.saveAs(file);
+    icsText = readFileSync(file, 'utf8');
+    assert.equal(icsText, head.body);
+  });
+
+  await step('Kalender: .ics-Inhalt korrekt (nur künftige Artikel, Alarme, UIDs)', async () => {
+    const comp = new ICAL.Component(ICAL.parse(icsText));
+    const evs = comp.getAllSubcomponents('vevent').map((v) => new ICAL.Event(v));
+    const summaries = evs.map((e) => e.summary).sort();
+    assert.deepEqual(summaries, [
+      'Notvorrat: H-Milch läuft ab', 'Notvorrat: Mineralwasser läuft ab', 'Notvorrat: Offline-Test läuft ab',
+      'Notvorrat: Reis läuft ab', 'Notvorrat: Zwieback läuft ab',
+    ]);
+    for (const e of evs) {
+      assert.ok(e.startDate.isDate);
+      assert.match(e.uid, /^[0-9a-f-]{36}@notvorrat\.app$/);
+      const triggers = e.component.getAllSubcomponents('valarm').map((a) => a.getFirstPropertyValue('trigger').toString());
+      assert.deepEqual(triggers, ['-P13DT15H', 'PT9H']);
+    }
+    const milk = evs.find((e) => e.summary.includes('H-Milch'));
+    assert.equal(milk.startDate.toString(), T);
+  });
+
+  await step('Kalender: nach „Ja, hat geklappt“ keine Dubletten mehr – nur Geändertes', async () => {
+    await page.getByRole('button', { name: 'Ja, hat geklappt' }).click();
+    await page.getByText('Alle Erinnerungen sind im Kalender').waitFor();
+    assert.ok(await page.getByRole('button', { name: 'Neue Erinnerungen zum Kalender hinzufügen' }).isDisabled());
+    // Mengenänderung -> kein neuer Export
+    await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
+    await cardFor(page, 'Reis').getByRole('button', { name: 'Verbraucht …' }).click();
+    await page.getByRole('button', { name: 'Weniger' }).click();
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForSelector('#sheet', { state: 'hidden' });
+    assert.equal(await page.getByText('noch nicht im Kalender').count(), 0);
+    // Datum ändern -> genau 1 Artikel offen, gleiche UID, SEQUENCE:1
+    await cardFor(page, 'Reis').getByRole('button', { name: 'Bearbeiten' }).click();
+    await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 200));
+    await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForSelector('#sheet', { state: 'hidden' });
+    await page.getByText('1 Artikel ist noch nicht im Kalender').waitFor();
+    await page.getByRole('button', { name: 'Erinnerungen in den Kalender' }).click();
+    await page.getByRole('button', { name: 'Neue Erinnerungen zum Kalender hinzufügen' }).click();
+    const href = await page.getByRole('link', { name: 'Zum Kalender' }).getAttribute('href');
+    const body = await page.evaluate(async (u) => (await fetch(u)).text(), href);
+    assert.equal((body.match(/BEGIN:VEVENT/g) || []).length, 1);
+    assert.match(body, /SUMMARY:Notvorrat: Reis läuft ab/);
+    assert.match(body, /SEQUENCE:1/);
+    const oldUid = /UID:(.*)\r\n/.exec(icsText.split('BEGIN:VEVENT').find((p) => p.includes('Reis')))[1];
+    assert.ok(body.includes(`UID:${oldUid}`), 'gleiche UID wie beim ersten Export');
+    writeFileSync(join(OUT, 'export-update.ics'), body);
+    // „Nein“ zeigt Alternativen (Teilen / Download)
+    await page.getByRole('button', { name: 'Nein, hat nicht geklappt' }).click();
+    await page.getByRole('button', { name: 'Datei teilen …' }).waitFor();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Datei herunterladen' }).click()]);
+    assert.equal(dl.suggestedFilename(), 'notvorrat-erinnerungen.ics');
+    await page.getByRole('button', { name: 'Abbrechen' }).click();
+  });
+
+  await step('Standalone-Weg: Übergabeseite kalender.html (wie in Safari geöffnet)', async () => {
+    const items = [{ id: '11111111-2222-4333-8444-555555555555', name: 'Test, Ä', expiry: addDays(T, 10), category: 'Konserven' }];
+    const p2 = await ctx.newPage();
+    await p2.goto(`${URL_APP}kalender.html#d=${encodePayload(items, 14)}`);
+    await p2.waitForSelector('html[data-ready="1"]');
+    await p2.getByText('Test, Ä').waitFor();
+    await shot(p2, '06-safari-uebergabe.png');
+    const go = p2.getByRole('link', { name: 'Termine zum Kalender hinzufügen' });
+    assert.match(await go.getAttribute('href'), /kalender\.ics\?t=/);
+    const [dl] = await Promise.all([p2.waitForEvent('download'), go.click()]);
+    const txt = readFileSync(await dl.path(), 'utf8');
+    assert.match(txt, /SUMMARY:Notvorrat: Test\\, Ä läuft ab/);
+    // Ohne Daten: freundlicher Hinweis
+    await p2.goto(`${URL_APP}kalender.html`);
+    await p2.getByText('Keine Termine gefunden').waitFor();
+    await p2.close();
+  });
+
+  await step('Im Standalone-Modus öffnet der Knopf Safari (target=_blank) mit den Daten im Fragment', async () => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    await page.reload();
+    await page.waitForSelector('html[data-ready="1"]');
+    await page.locator('.tabbar').getByRole('button', { name: 'Kalender' }).click();
+    await page.getByRole('button', { name: 'Neue Erinnerungen zum Kalender hinzufügen' }).click();
+    const link = page.getByRole('link', { name: 'Zum Kalender' });
+    assert.equal(await link.getAttribute('target'), '_blank');
+    assert.match(await link.getAttribute('href'), /\/notvorrat\/kalender\.html#d=[A-Za-z0-9_-]+$/);
+    await page.getByRole('button', { name: 'Abbrechen' }).click();
+  });
+
+  let backupFile;
+  await step('Sicherung erstellen (JSON)', async () => {
+    await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
+    await page.getByText('Sie haben noch keine Sicherung gemacht.', { exact: true }).waitFor();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Sicherung erstellen' }).click()]);
+    assert.match(dl.suggestedFilename(), /^notvorrat-sicherung-\d{4}-\d{2}-\d{2}\.json$/);
+    backupFile = join(OUT, 'sicherung.json');
+    await dl.saveAs(backupFile);
+    const data = JSON.parse(readFileSync(backupFile, 'utf8'));
+    assert.equal(data.app, 'notvorrat');
+    assert.equal(data.items.length, 6);
+    await page.getByText('Letzte Sicherung:').waitFor();
+  });
+
+  await step('Sicherung wiederherstellen (ersetzt die Liste nach Rückfrage)', async () => {
+    await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
+    for (const n of ['Thunfisch', 'H-Milch']) {
+      await cardFor(page, n).getByRole('button', { name: 'Verbraucht …' }).click();
+      await page.getByRole('button', { name: 'Alles verbraucht – Artikel entfernen' }).click();
+      await page.getByRole('button', { name: 'Ja, entfernen' }).click();
+      await cardFor(page, n).waitFor({ state: 'detached' });
+      await page.waitForSelector('#sheet', { state: 'hidden' });
+    }
+    assert.equal(await page.locator('li.item').count(), 4);
+    await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
+    // ungültige Datei
+    await page.locator('#restore-input').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"foo":1}') });
+    await page.getByText('Diese Datei ist keine Notvorrat-Sicherung.').waitFor();
+    await page.getByRole('button', { name: 'OK' }).click();
+    await page.locator('#restore-input').setInputFiles(backupFile);
+    await page.getByText('enthält 6 Artikel').waitFor();
+    await page.getByRole('button', { name: 'Ja, wiederherstellen' }).click();
+    await page.locator('li.item').first().waitFor();
+    assert.equal(await page.locator('li.item').count(), 6);
+  });
+
+  await step('Backup-Erinnerung erscheint nach > 60 Tagen', async () => {
+    await page.evaluate(async () => {
+      const db = await import('./js/db.js');
+      await db.setMeta('lastBackupAt', new Date(Date.now() - 61 * 86400000).toISOString());
+    });
+    await page.reload();
+    await page.waitForSelector('html[data-ready="1"]');
+    await page.getByText('Ihre letzte Sicherung ist 61 Tage her').waitFor();
+    await page.getByRole('button', { name: 'Später' }).click();
+    await page.getByText('Ihre letzte Sicherung ist').waitFor({ state: 'detached' });
+  });
+
+  await step('Einstellung Warnschwelle (7 Tage) ändert die Farben', async () => {
+    await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
+    await page.getByLabel('Orange markieren, wenn ein Artikel abläuft innerhalb von').selectOption('7');
+    await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
+    assert.ok((await cardFor(page, 'Mineralwasser').getAttribute('class')).includes('status-ok'));
+    assert.ok((await cardFor(page, 'Zwieback').getAttribute('class')).includes('status-soon'));
+    await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
+    await page.getByLabel('Orange markieren, wenn ein Artikel abläuft innerhalb von').selectOption('30');
+  });
+
+  await step('Checkliste: Artikel mit einem Tipp übernehmen', async () => {
+    await page.locator('.tabbar').getByRole('button', { name: 'Checkliste' }).click();
+    const row = page.locator('li.check-item', { hasText: 'Nudeln' });
+    await row.getByRole('button', { name: 'Übernehmen' }).click();
+    assert.equal(await page.locator('#item-form input[name="name"]').inputValue(), 'Nudeln');
+    assert.equal(await page.locator('#item-form select[name="unit"]').inputValue(), 'kg');
+    await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 365));
+    await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForSelector('#sheet', { state: 'hidden' });
+    await row.getByText('schon im Vorrat').waitFor();
+    await shot(page, '07-checkliste.png');
+  });
+
+  await step('Layout: keine horizontale Scrollleiste, Touch-Flächen ≥ 44 px, Schrift ≥ 17 px', async () => {
+    for (const view of ['Vorrat', 'Checkliste', 'Kalender', 'Einstellungen']) {
+      await page.getByRole('button', { name: view, exact: true }).click();
+      const r = await page.evaluate(() => {
+        const small = [...document.querySelectorAll('button, a.btn, select, input:not([type=file])')]
+          .filter((el) => el.offsetParent !== null)
+          .map((el) => ({ el: (el.innerText || el.name || el.id || el.tagName).trim().slice(0, 30), h: el.getBoundingClientRect().height }))
+          .filter((x) => x.h < 44);
+        const tiny = [...document.querySelectorAll('main p, main li, main label')]
+          .filter((el) => el.offsetParent !== null && parseFloat(getComputedStyle(el).fontSize) < 17)
+          .map((el) => el.innerText.slice(0, 30));
+        const cut = [...document.querySelectorAll('.tabbar span')]
+          .filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.innerText);
+        const visibleErrors = [...document.querySelectorAll('.error, [hidden]')]
+          .filter((el) => el.offsetParent !== null).map((el) => el.innerText);
+        return { overflow: document.documentElement.scrollWidth > window.innerWidth, small, tiny, cut, visibleErrors };
+      });
+      assert.equal(r.overflow, false, `${view}: horizontaler Überlauf`);
+      assert.deepEqual(r.small, [], `${view}: zu kleine Touch-Flächen`);
+      assert.deepEqual(r.tiny, [], `${view}: zu kleine Schrift`);
+      assert.deepEqual(r.cut, [], `${view}: abgeschnittene Tab-Beschriftung`);
+      assert.deepEqual(r.visibleErrors, [], `${view}: versteckte Elemente sichtbar`);
+    }
+  });
+
+  await step('Screenshots im Dark Mode', async () => {
+    await ctx.close();
+    ({ ctx, page } = await launch('dark'));
+    await openApp(page);
+    await shot(page, '08-dark-liste.png');
+    await cardFor(page, 'Mineralwasser').getByRole('button', { name: 'Bearbeiten' }).click();
+    await shot(page, '09-dark-bearbeiten.png');
+  });
+
+  console.log(`\nAlle ${passed} E2E-Schritte bestanden.`);
+} catch (e) {
+  console.log('FEHLER');
+  console.error(e);
+  try { await page.screenshot({ path: join(OUT, 'fehler.png') }); } catch { /* egal */ }
+  process.exitCode = 1;
+} finally {
+  await ctx.close().catch(() => {});
+  server.close();
+  rmSync(userDataDir, { recursive: true, force: true });
+}

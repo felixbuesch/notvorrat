@@ -1,0 +1,62 @@
+# Testet die App und veröffentlicht sie auf GitHub Pages.
+# Einmalig nötig: Repository → Settings → Pages → "Build and deployment" → Source: "GitHub Actions".
+name: Tests und Veröffentlichung
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Unit-Tests (Datum, Farblogik, iCalendar)
+        run: npm run test:unit
+      - name: Playwright installieren
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: E2E-Tests (Offline, Persistenz, Export, Sicherung)
+        run: npm run test:e2e
+      - name: .ics zusätzlich mit Python "icalendar" prüfen
+        run: |
+          pip install icalendar
+          python3 tests/validate_ics.py tests/out/export.ics tests/out/export-update.ics
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nur die App-Dateien zusammenstellen
+        run: |
+          mkdir _site
+          cp -r index.html kalender.html anleitung.html manifest.webmanifest sw.js .nojekyll css js icons _site/
+          mkdir -p _site/docs && cp -r docs/screenshots _site/docs/
+          # Neue Cache-Version bei jeder Veröffentlichung -> iPhone lädt Updates automatisch
+          sed -i "s/^const VERSION = '.*';/const VERSION = '${GITHUB_SHA::12}';/" _site/sw.js
+          grep "^const VERSION" _site/sw.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

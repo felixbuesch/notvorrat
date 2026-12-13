@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Notvorrat</title>
+  <meta name="description" content="Notvorrat verwalten: Was ist da, wie viel, wann läuft es ab.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Notvorrat">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Zum Inhalt springen</a>
+  <header class="topbar">
+    <h1 id="title">Mein Notvorrat</h1>
+  </header>
+
+  <main id="main">
+    <section id="view-vorrat" class="view" aria-labelledby="title">
+      <p class="loading">Wird geladen …</p>
+    </section>
+    <section id="view-checkliste" class="view" hidden aria-labelledby="title"></section>
+    <section id="view-kalender" class="view" hidden aria-labelledby="title"></section>
+    <section id="view-einstellungen" class="view" hidden aria-labelledby="title"></section>
+    <noscript><p class="card card-expired">Bitte JavaScript in Safari aktivieren.</p></noscript>
+  </main>
+
+  <nav class="tabbar" aria-label="Bereiche">
+    <button type="button" data-view="vorrat" aria-current="page">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10"/></svg>
+      <span>Vorrat</span>
+    </button>
+    <button type="button" data-view="checkliste">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h11 M9 12h11 M9 18h11 M3.5 6l1.5 1.5L7.5 5 M3.5 12l1.5 1.5L7.5 11 M3.5 18l1.5 1.5L7.5 17"/></svg>
+      <span>Checkliste</span>
+    </button>
+    <button type="button" data-view="kalender">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5"/></svg>
+      <span>Kalender</span>
+    </button>
+    <button type="button" data-view="einstellungen">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1L7 17 M17 7l2.1-2.1"/></svg>
+      <span>Einstellungen</span>
+    </button>
+  </nav>
+
+  <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true">
+    <div class="sheet-panel" id="sheet-body"></div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
