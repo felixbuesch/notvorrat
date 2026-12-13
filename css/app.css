@@ -293,7 +293,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); outlin
 }
 .tabbar svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar button[aria-current="page"] { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
-.tabbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tabbar span { white-space: normal; overflow-wrap: normal; line-height: 1.1; text-align: center; max-width: 100%; }
 
 /* ---------- Bottom-Sheet ---------- */
 .sheet {
