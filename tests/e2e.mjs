@@ -399,29 +399,62 @@ try {
     await page.getByLabel('Orange markieren, wenn ein Artikel abläuft innerhalb von').selectOption('30');
   });
 
-  await step('Checkliste: Artikel mit einem Tipp übernehmen', async () => {
+  await step('Checkliste: abhaken, bleibt nach Neustart, „Eintragen“ hakt automatisch ab', async () => {
     await page.locator('.tabbar').getByRole('button', { name: 'Checkliste' }).click();
+    const total = await page.locator('.check-box').count();
+    await page.getByText(`0 von ${total} abgehakt`).waitFor();
+    // Abhaken durch Tippen auf die ganze Zeile (nicht nur das kleine Kästchen)
+    const wasser = page.locator('li.check-item', { hasText: 'Mineralwasser' });
+    await wasser.locator('.check-name').click();
+    assert.equal(await wasser.locator('.check-box').isChecked(), true);
+    await page.getByText(`1 von ${total} abgehakt`).waitFor();
+    // Haken bleibt nach Neuladen erhalten
+    await page.reload();
+    await page.waitForSelector('html[data-ready="1"]');
+    await page.locator('.tabbar').getByRole('button', { name: 'Checkliste' }).click();
+    assert.equal(await page.locator('li.check-item', { hasText: 'Mineralwasser' }).locator('.check-box').isChecked(), true);
+    // Eintragen in den Vorrat -> automatisch abgehakt
     const row = page.locator('li.check-item', { hasText: 'Nudeln' });
-    await row.getByRole('button', { name: 'Übernehmen' }).click();
+    await row.getByRole('button', { name: 'Nudeln in den Vorrat eintragen' }).click();
     assert.equal(await page.locator('#item-form input[name="name"]').inputValue(), 'Nudeln');
     assert.equal(await page.locator('#item-form select[name="unit"]').inputValue(), 'kg');
     await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 365));
     await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
     await page.waitForSelector('#sheet', { state: 'hidden' });
-    await row.getByText('schon im Vorrat').waitFor();
+    await row.getByText('im Vorrat eingetragen').waitFor();
+    assert.equal(await row.locator('.check-box').isChecked(), true);
+    await page.getByText(`2 von ${total} abgehakt`).waitFor();
+    // Haken wieder entfernen
+    await page.locator('li.check-item', { hasText: 'Mineralwasser' }).locator('.check-name').click();
+    await page.getByText(`1 von ${total} abgehakt`).waitFor();
     await shot(page, '07-checkliste.png');
+    // Haken stecken in der Sicherung
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => {
+      document.querySelector('.tabbar [data-view="einstellungen"]').click();
+      document.querySelector('[data-action="backup"]').click();
+    })]);
+    const data = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+    assert.deepEqual(data.checklist, ['nudeln']);
+    // Alle Haken entfernen (mit Rückfrage)
+    await page.locator('.tabbar').getByRole('button', { name: 'Checkliste' }).click();
+    await page.getByRole('button', { name: 'Alle Haken entfernen' }).click();
+    await page.getByRole('button', { name: 'Ja, Haken entfernen' }).click();
+    await page.getByText(`0 von ${total} abgehakt`).waitFor();
   });
 
-  await step('Layout: keine horizontale Scrollleiste, Touch-Flächen ≥ 44 px, Schrift ≥ 17 px', async () => {
+  await step('Layout: keine horizontale Scrollleiste, Touch-Flächen ≥ 44 px, Fließtext ≥ 17 px', async () => {
     for (const view of ['Vorrat', 'Checkliste', 'Kalender', 'Einstellungen']) {
       await page.getByRole('button', { name: view, exact: true }).click();
       const r = await page.evaluate(() => {
-        const small = [...document.querySelectorAll('button, a.btn, select, input:not([type=file])')]
+        // Kästchen der Checkliste: Tippfläche ist die ganze Zeile (.check-label)
+        const small = [...document.querySelectorAll('button, a.btn, select, input:not([type=file]):not(.check-box), .check-label')]
           .filter((el) => el.offsetParent !== null)
           .map((el) => ({ el: (el.innerText || el.name || el.id || el.tagName).trim().slice(0, 30), h: el.getBoundingClientRect().height }))
           .filter((x) => x.h < 44);
         const tiny = [...document.querySelectorAll('main p, main li, main label')]
-          .filter((el) => el.offsetParent !== null && parseFloat(getComputedStyle(el).fontSize) < 17)
+          // Fließtext 17 px (iOS-Standard), Hinweise und Nebentexte mindestens 15 px
+          .filter((el) => el.offsetParent !== null
+            && parseFloat(getComputedStyle(el).fontSize) < (el.matches('.hint, .source, .check-qty') ? 15 : 17))
           .map((el) => el.innerText.slice(0, 30));
         const cut = [...document.querySelectorAll('.tabbar span')]
           .filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.innerText);

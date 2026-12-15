@@ -1,4 +1,4 @@
-/* Notvorrat – ruhiges, gut lesbares Design. Mindestens 17 px Fließtext, 44 px Touch-Flächen. */
+/* Notvorrat – ruhiges, gut lesbares Design. Normale iOS-Schriftgröße (17 px Fließtext), 44 px Touch-Flächen. */
 
 :root {
   --bg: #f5f3ee;
@@ -54,7 +54,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: 18px;
+  font-size: 17px;
   line-height: 1.45;
   -webkit-tap-highlight-color: rgba(0, 0, 0, 0.08);
   padding-left: env(safe-area-inset-left);
@@ -64,8 +64,8 @@ body {
 body.sheet-open { overflow: hidden; }
 
 h1, h2, h3 { line-height: 1.25; margin: 0 0 0.5rem; }
-h2 { font-size: 22px; }
-h3 { font-size: 20px; }
+h2 { font-size: 20px; }
+h3 { font-size: 18px; }
 p { margin: 0 0 0.75rem; }
 b { font-weight: 700; }
 
@@ -83,7 +83,7 @@ b { font-weight: 700; }
   padding: calc(env(safe-area-inset-top) + 10px) 16px 10px;
   border-bottom: 1px solid var(--border);
 }
-.topbar h1 { font-size: 28px; margin: 0; }
+.topbar h1 { font-size: 26px; margin: 0; }
 
 main {
   padding: 16px 16px calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 24px);
@@ -107,14 +107,14 @@ main {
 .card-expired { background: var(--red-bg);    border: 2px solid var(--red-border); }
 .card-info    { background: var(--info-bg);   border: 2px solid var(--info-border); }
 
-.summary-big { font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+.summary-big { font-size: 21px; font-weight: 700; margin-bottom: 4px; }
 .card-expired .summary-big:first-child { color: var(--red); }
 .summary-soon, .card-soon .summary-big { color: var(--orange); }
 .card-ok .summary-big { color: var(--green); }
 .summary .btn { margin-top: 12px; }
 
 details.card summary {
-  font-size: 20px; font-weight: 700; min-height: 44px; display: flex; align-items: center; cursor: pointer;
+  font-size: 18px; font-weight: 700; min-height: 44px; display: flex; align-items: center; cursor: pointer;
 }
 details.card[open] summary { margin-bottom: 8px; }
 
@@ -125,7 +125,7 @@ details.card[open] summary { margin-bottom: 8px; }
   padding: 10px 18px;
   border-radius: 12px;
   border: 2px solid transparent;
-  font: inherit; font-size: 18px; font-weight: 600;
+  font: inherit; font-size: 17px; font-weight: 600;
   text-decoration: none; text-align: center;
   cursor: pointer;
   color: var(--text);
@@ -135,7 +135,7 @@ details.card[open] summary { margin-bottom: 8px; }
 .btn:active { transform: scale(0.98); }
 .btn[disabled] { opacity: 0.45; cursor: default; transform: none; }
 .btn-block { display: flex; width: 100%; }
-.btn-large { min-height: 58px; font-size: 20px; }
+.btn-large { min-height: 54px; font-size: 18px; }
 .btn-primary { background: var(--primary); color: var(--primary-text); }
 .btn-secondary { background: var(--secondary-bg); color: var(--text); border-color: var(--border); }
 .btn-light { background: var(--surface); color: var(--text); border-color: var(--border); }
@@ -166,7 +166,7 @@ input[type="text"], input[type="search"], input[type="date"], select, textarea {
   width: 100%;
   min-height: 50px;
   padding: 10px 12px;
-  font: inherit; font-size: 18px; /* ≥16 px verhindert Zoom auf iOS */
+  font: inherit; font-size: 17px; /* ≥16 px verhindert Zoom auf iOS */
   color: var(--text);
   background: var(--surface);
   border: 2px solid var(--border);
@@ -186,7 +186,7 @@ select {
 textarea { min-height: 80px; resize: vertical; }
 input:focus, select:focus, textarea:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent); }
 
-.hint { color: var(--muted); font-size: 17px; display: block; margin-top: 6px; }
+.hint { color: var(--muted); font-size: 15px; display: block; margin-top: 6px; }
 .error { color: var(--red); font-weight: 600; display: block; margin: -6px 0 12px; }
 .field .error { margin: 6px 0 0; }
 
@@ -210,7 +210,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); outlin
   padding: 14px 14px 14px 16px;
   margin-bottom: 14px;
 }
-.item-name { font-size: 22px; margin: 2px 0 4px; overflow-wrap: anywhere; }
+.item-name { font-size: 19px; margin: 2px 0 4px; overflow-wrap: anywhere; }
 .item-meta, .item-date { margin: 0 0 4px; }
 .item-meta { color: var(--muted); }
 .item-note { color: var(--muted); font-style: italic; margin: 4px 0 0; overflow-wrap: anywhere; }
@@ -240,22 +240,42 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); outlin
 /* ---------- Checkliste ---------- */
 .check-list { list-style: none; padding: 0; margin: 0; }
 .check-item {
-  display: flex; gap: 12px; align-items: center; justify-content: space-between;
-  border-top: 1px solid var(--border); padding: 12px 0;
+  display: flex; gap: 10px; align-items: center;
+  border-top: 1px solid var(--border); padding: 4px 0;
 }
-.check-item .btn { flex: none; min-width: 128px; }
-.check-text { min-width: 0; }
-.check-name { font-weight: 600; margin: 0; overflow-wrap: anywhere; }
-.check-qty { color: var(--muted); margin: 0; font-size: 17px; }
-.check-item.have .check-name { color: var(--green); }
+.check-label {
+  flex: 1 1 auto; min-width: 0; min-height: 56px;
+  display: flex; align-items: center; gap: 14px; cursor: pointer; padding: 6px 0;
+}
+.check-box {
+  -webkit-appearance: none; appearance: none; flex: none; margin: 0;
+  width: 30px; height: 30px; border-radius: 8px;
+  border: 2px solid var(--muted); background: var(--surface);
+  display: grid; place-content: center; cursor: pointer;
+}
+.check-box::after {
+  content: ""; width: 14px; height: 8px; margin-top: -4px;
+  border: solid #fff; border-width: 0 0 3px 3px; transform: rotate(-45deg); opacity: 0;
+}
+.check-box:checked { background: var(--green-border); border-color: var(--green-border); }
+.check-box:checked::after { opacity: 1; }
+.check-box:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.check-text { min-width: 0; display: flex; flex-direction: column; }
+.check-name { font-weight: 600; overflow-wrap: anywhere; }
+.check-qty { color: var(--muted); font-size: 15px; }
+.check-item.done .check-name { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.btn-small { flex: none; min-height: 44px; padding: 6px 12px; font-size: 15px; }
 .progress { font-weight: 600; }
-.source { color: var(--muted); font-size: 17px; }
+.progress.complete { color: var(--green); }
+.bar { height: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--info-border); overflow: hidden; margin: 0 0 12px; }
+.bar span { display: block; height: 100%; background: var(--green-border); }
+.source { color: var(--muted); font-size: 15px; margin-top: 16px; }
 
 /* ---------- Kalender ---------- */
 .steps { padding-left: 1.4em; margin: 0 0 12px; }
 .steps li { margin-bottom: 8px; }
 .plain { padding-left: 1.2em; margin: 6px 0 14px; }
-.question { font-weight: 700; font-size: 20px; margin: 8px 0 0; }
+.question { font-weight: 700; font-size: 18px; margin: 8px 0 0; }
 
 .mock { margin: 12px 0; }
 .mock-phone {
@@ -310,12 +330,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); outlin
   border-radius: 20px 20px 0 0;
   padding: 20px calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
 }
-.sheet-panel h2 { font-size: 24px; outline: none; }
+.sheet-panel h2 { font-size: 22px; outline: none; }
 .sheet-panel h3 { margin-top: 20px; }
 
 .stepper { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 16px 0; }
 .btn-step { width: 72px; height: 72px; font-size: 34px; border-radius: 50%; border-color: var(--border); background: var(--surface); }
-.stepper output { font-size: 28px; font-weight: 700; min-width: 140px; text-align: center; }
+.stepper output { font-size: 24px; font-weight: 700; min-width: 140px; text-align: center; }
 
 /* ---------- Hinweis-Toast ---------- */
 .toast {
@@ -324,7 +344,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); outlin
   max-width: 600px; margin: 0 auto;
   background: var(--text); color: var(--bg);
   padding: 14px 16px; border-radius: 14px;
-  font-size: 18px; font-weight: 600; text-align: center;
+  font-size: 17px; font-weight: 600; text-align: center;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
 }
 .toast[hidden] { display: none; }

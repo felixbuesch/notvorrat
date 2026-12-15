@@ -24,6 +24,7 @@ const state = {
   settings: { ...DEFAULT_SETTINGS },
   lastBackupAt: null,       // ISO-Zeitstempel
   backupSnoozeUntil: null,  // YYYY-MM-DD
+  checklist: new Set(),     // abgehakte Einträge der BBK-Checkliste (Schlüssel)
   view: 'vorrat',
   search: '',
   category: '',
@@ -112,6 +113,7 @@ async function load() {
   state.settings = { ...DEFAULT_SETTINGS, ...(await db.getMeta('settings', {})) };
   state.lastBackupAt = await db.getMeta('lastBackupAt', null);
   state.backupSnoozeUntil = await db.getMeta('backupSnoozeUntil', null);
+  state.checklist = new Set(await db.getMeta('checklist', []));
 }
 
 async function saveItem(item) {
@@ -410,6 +412,7 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
           updatedAt: now,
         };
         await saveItem(saved);
+        if (isNew && saved.bbkKey && !state.checklist.has(saved.bbkKey)) await setChecked(saved.bbkKey, true);
         closeSheet();
         toast(isNew ? `„${saved.name}“ wurde hinzugefügt.` : 'Änderungen gespeichert.');
         if (state.view !== 'vorrat') render(); else renderVorrat();
@@ -496,37 +499,54 @@ function openConsume(id) {
 
 // ---------- Ansicht: Checkliste ----------
 
+async function setChecked(key, on) {
+  if (on) state.checklist.add(key); else state.checklist.delete(key);
+  await db.setMeta('checklist', [...state.checklist]);
+}
+
 function renderCheckliste() {
   const persons = state.settings.persons;
+  const total = BBK_GROUPS.reduce((n, g) => n + g.items.length, 0);
+  const doneAll = BBK_GROUPS.reduce((n, g) => n + g.items.filter((bi) => state.checklist.has(bi.key)).length, 0);
+  const pct = Math.round((doneAll / total) * 100);
+
   const groups = BBK_GROUPS.map((g, gi) => {
     const rows = g.items.map((bi, ii) => {
-      const have = state.items.some((it) => it.bbkKey === bi.key);
+      const checked = state.checklist.has(bi.key);
+      const inStock = state.items.some((it) => it.bbkKey === bi.key);
       const q = scaledQuantity(bi, g, persons);
-      return `<li class="check-item ${have ? 'have' : ''}">
-        <div class="check-text">
-          <p class="check-name">${have ? '<span class="tick" aria-hidden="true">✓</span> ' : ''}${esc(bi.name)}</p>
-          <p class="check-qty">Vorschlag: ${fmtQty(q)} ${esc(bi.unit)}${have ? ' · <b>schon im Vorrat</b>' : ''}</p>
-        </div>
-        <button class="btn ${have ? 'btn-secondary' : 'btn-primary'}" data-action="take-bbk" data-g="${gi}" data-i="${ii}">${have ? 'Noch einmal' : 'Übernehmen'}</button>
+      return `<li class="check-item ${checked ? 'done' : ''}">
+        <label class="check-label">
+          <input type="checkbox" class="check-box" data-key="${esc(bi.key)}" ${checked ? 'checked' : ''}>
+          <span class="check-text">
+            <span class="check-name">${esc(bi.name)}</span>
+            <span class="check-qty">Empfehlung: ${fmtQty(q)} ${esc(bi.unit)}${inStock ? ' · im Vorrat eingetragen' : ''}</span>
+          </span>
+        </label>
+        <button class="btn btn-secondary btn-small" data-action="take-bbk" data-g="${gi}" data-i="${ii}"
+          aria-label="${esc(bi.name)} in den Vorrat eintragen">Eintragen</button>
       </li>`;
     }).join('');
-    const haveCount = g.items.filter((bi) => state.items.some((it) => it.bbkKey === bi.key)).length;
+    const done = g.items.filter((bi) => state.checklist.has(bi.key)).length;
     return `<section class="card check-group">
       <h2>${esc(g.title)}</h2>
       <p class="hint">${esc(g.hint)}</p>
-      <p class="progress">${haveCount} von ${g.items.length} im Vorrat</p>
+      <p class="progress ${done === g.items.length ? 'complete' : ''}">${done === g.items.length ? '✓ Alles abgehakt' : `${done} von ${g.items.length} abgehakt`}</p>
       <ul class="check-list">${rows}</ul>
     </section>`;
   }).join('');
 
   $('#view-checkliste').innerHTML = `
     <section class="card card-info">
-      <p>Diese Liste zeigt, was für <b>10 Tage</b> empfohlen wird – berechnet für
-      <b>${persons} ${plural(persons, 'Person', 'Personen')}</b>.
-      Tippen Sie auf <b>„Übernehmen“</b>, tragen Sie das Ablaufdatum ein und tippen Sie auf <b>„Speichern“</b>.</p>
+      <p>Was wird für <b>10 Tage</b> empfohlen? Haken Sie ab, was Sie schon zu Hause haben
+      (berechnet für <b>${persons} ${plural(persons, 'Person', 'Personen')}</b>).</p>
+      <p class="progress" id="check-total">${doneAll} von ${total} abgehakt</p>
+      <div class="bar" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneAll}"><span style="width:${pct}%"></span></div>
+      <p class="hint">Mit <b>„Eintragen“</b> kommt ein Artikel mit Ablaufdatum in Ihren Vorrat und wird automatisch abgehakt.</p>
       <button class="btn btn-link" data-action="goto-settings">Personenzahl ändern</button>
     </section>
     ${groups}
+    ${doneAll ? '<button class="btn btn-block btn-secondary" data-action="reset-checklist">Alle Haken entfernen</button>' : ''}
     <p class="source">${esc(BBK_SOURCE)}. Die Mengen sind Richtwerte.</p>`;
 }
 
@@ -739,6 +759,7 @@ async function makeBackup() {
     format: 1,
     exportedAt: new Date().toISOString(),
     settings: state.settings,
+    checklist: [...state.checklist],
     items: state.items,
   };
   const name = `notvorrat-sicherung-${today()}.json`;
@@ -778,7 +799,8 @@ export function parseBackup(text) {
     alarmDays: Number.isInteger(s.alarmDays) && s.alarmDays > 0 ? s.alarmDays : DEFAULT_SETTINGS.alarmDays,
     persons: Number.isInteger(s.persons) && s.persons > 0 ? s.persons : DEFAULT_SETTINGS.persons,
   };
-  return { items, settings, exportedAt: data.exportedAt };
+  const checklist = Array.isArray(data.checklist) ? data.checklist.filter((k) => typeof k === 'string') : [];
+  return { items, settings, checklist, exportedAt: data.exportedAt };
 }
 
 async function restoreBackup(file) {
@@ -798,7 +820,7 @@ async function restoreBackup(file) {
     ok: 'Ja, wiederherstellen', cancel: 'Abbrechen', danger: true,
   });
   if (!ok) return;
-  await db.replaceAll(parsed.items, { settings: parsed.settings });
+  await db.replaceAll(parsed.items, { settings: parsed.settings, checklist: parsed.checklist });
   await load();
   toast(`${parsed.items.length} Artikel wiederhergestellt.`);
   showView('vorrat');
@@ -836,6 +858,15 @@ function bindEvents() {
         break;
       }
       case 'take-bbk': takeBbk(Number(el.dataset.g), Number(el.dataset.i)); break;
+      case 'reset-checklist': {
+        const ok = await confirmDialog({
+          title: 'Alle Haken entfernen?',
+          text: 'Die Checkliste beginnt dann wieder von vorn. Ihr Vorrat bleibt unverändert.',
+          ok: 'Ja, Haken entfernen', cancel: 'Abbrechen', danger: true,
+        });
+        if (ok) { state.checklist.clear(); await db.setMeta('checklist', []); renderCheckliste(); }
+        break;
+      }
       case 'export-new': await startExport(itemsNeedingExport(state.items, state.settings.alarmDays, today())); break;
       case 'export-all': await startExport(exportableItems(state.items, today())); break;
       default: break;
@@ -855,6 +886,10 @@ function bindEvents() {
     if (t.id === 'sort') { state.sort = t.value; renderList(); }
     if (t.id === 'set-warn') { state.settings.warnDays = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
     if (t.id === 'set-alarm') { state.settings.alarmDays = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
+    if (t.classList.contains('check-box')) {
+      await setChecked(t.dataset.key, t.checked);
+      renderCheckliste();
+    }
     if (t.id === 'set-persons') { state.settings.persons = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
     if (t.id === 'restore-input' && t.files && t.files[0]) {
       const f = t.files[0];

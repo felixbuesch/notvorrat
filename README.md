@@ -6,7 +6,7 @@ kommt eine Erinnerung über den iPhone-Kalender.
 
 - **Kein App Store, kein Konto, kein Server.** Alle Daten bleiben auf dem iPhone (IndexedDB).
 - **Funktioniert komplett offline.** Ein Service Worker hält alle Dateien vor, die App startet also auch beim Blackout.
-- **Für ältere Nutzerinnen gemacht:** Fließtext ab 17 px, Touch-Flächen ab 44 px, klare Beschriftungen,
+- **Für ältere Nutzerinnen gemacht:** normale iOS-Schriftgröße (Fließtext 17 px), Touch-Flächen ab 44 px, klare Beschriftungen,
   hoher Kontrast, Dark Mode, Safe Areas (Notch und Home-Indikator).
 - **Reines HTML, CSS und JavaScript (ES-Module) ohne Build-Schritt** und ohne externe CDNs.
 
@@ -48,7 +48,7 @@ Bildschirmfotos vom iPhone (Seitentaste und Lauter-Taste gleichzeitig drücken).
 | 5 | Suche (Name, Lagerort, Notiz) und Filter nach Kategorie | nur die Liste wird neu gezeichnet, die Tastatur bleibt offen |
 | 6 | Kalender-Erinnerungen als `.ics` mit stabiler UID; nur neue oder geänderte Artikel | `js/ics.js`, `js/calendar-delivery.js`, `kalender.html` |
 | 7 | Sicherung und Wiederherstellung als JSON, Erinnerung nach mehr als 60 Tagen | `makeBackup()`, `parseBackup()` |
-| 8 | BBK-Checkliste für 10 Tage, nach Personenzahl skaliert, Übernehmen mit einem Tipp | `js/bbk.js` |
+| 8 | BBK-Checkliste für 10 Tage zum Abhaken (mit Fortschritt), nach Personenzahl skaliert; „Eintragen“ übernimmt einen Eintrag in den Vorrat und hakt ihn ab | `js/bbk.js`, `renderCheckliste()` |
 
 ### Farblogik
 
@@ -134,7 +134,7 @@ Termin einfach löschen.“
 - Format:
   ```json
   { "app": "notvorrat", "format": 1, "exportedAt": "2026-12-13T10:00:00.000Z",
-    "settings": { "warnDays": 30, "alarmDays": 14, "persons": 1 },
+    "settings": { "warnDays": 30, "alarmDays": 14, "persons": 1 }, "checklist": ["nudeln", "wasser"],
     "items": [ { "id": "uuid", "name": "Mineralwasser", "category": "Getränke", "quantity": 12, "unit": "Liter",
                  "expiry": "2027-01-12", "location": "Keller", "note": "", "calExport": { "fp": "…", "seq": 0, "at": "…" } } ] }
   ```
@@ -143,7 +143,7 @@ Termin einfach löschen.“
 
 Die Mengen stammen aus der Checkliste des Bundesamts für Bevölkerungsschutz und Katastrophenhilfe für 10 Tage pro
 Person: 20 l Getränke, 3,5 kg Getreideprodukte, 4,0 kg Gemüse und Hülsenfrüchte, 2,5 kg Obst und Nüsse, 2,6 kg Milchprodukte,
-1,5 kg Fisch, Fleisch und Eier, 0,357 kg Fette. Dazu kommen Hygiene, Hausapotheke und Dinge für den Stromausfall. Die
+1,5 kg Fisch, Fleisch und Eier, 0,357 kg Fette. Dazu kommen Hygiene, Hausapotheke und Dinge für den Stromausfall. Die Haken werden auf dem Gerät gespeichert und sind in der Sicherung enthalten. Die
 Aufteilung auf einzelne Beispielartikel ist ein Vorschlag. Bitte gelegentlich mit
 [bbk.bund.de](https://www.bbk.bund.de) abgleichen.
 
@@ -214,8 +214,8 @@ Die Python-Prüfung braucht `pip install icalendar`.
   Anlegen eines Artikels), **`.ics`-Export über die Service-Worker-Adresse** (Dateityp `text/calendar` und Inhalt geprüft),
   keine Dubletten nach „Ja, hat geklappt“, gleiche UID mit SEQUENCE 1 bei Änderung, Übergabeseite `kalender.html`,
   Standalone-Verhalten (`target=_blank`), Sicherung und Wiederherstellung (auch mit ungültiger Datei),
-  Backup-Erinnerung nach 61 Tagen, Warnschwelle, Checkliste, Layoutregeln (kein horizontales Scrollen,
-  Touch-Flächen ≥ 44 px, Text ≥ 17 px, keine abgeschnittenen Tab-Beschriftungen), Screenshots hell und dunkel.
+  Backup-Erinnerung nach 61 Tagen, Warnschwelle, Checkliste (Abhaken, Neuladen, automatisches Abhaken, Sicherung, Zurücksetzen), Layoutregeln (kein horizontales Scrollen,
+  Touch-Flächen ≥ 44 px, Fließtext ≥ 17 px und Nebentexte ≥ 15 px, keine abgeschnittenen Tab-Beschriftungen), Screenshots hell und dunkel.
 - *Python `icalendar`:* zweite, unabhängige Prüfung der exportierten Dateien (CRLF, ≤ 75 Oktette, Pflichtfelder,
   ganztägig, eindeutige UIDs, zwei Alarme).
 
