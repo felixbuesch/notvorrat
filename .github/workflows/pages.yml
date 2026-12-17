@@ -27,8 +27,9 @@ jobs:
       - run: npm ci
       - name: Unit-Tests (Datum, Farblogik, iCalendar)
         run: npm run test:unit
-      - name: Playwright installieren
+      - name: Playwright installieren (und ffmpeg für den simulierten Kamera-Test)
         run: |
+          sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null
           npm install --no-save playwright
           npx playwright install --with-deps chromium
       - name: E2E-Tests (Offline, Persistenz, Export, Sicherung)
