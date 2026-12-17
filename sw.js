@@ -1,6 +1,6 @@
 // Service Worker – macht die App vollständig offline nutzbar.
 // Bei jeder Änderung an den App-Dateien VERSION erhöhen, damit das iPhone die neue Fassung lädt.
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.1.0';
 const CACHE = `notvorrat-${VERSION}`;
 const EXPORT_CACHE = 'notvorrat-export'; // vorbereitete Kalenderdateien (siehe js/calendar-delivery.js)
 
@@ -19,6 +19,12 @@ const ASSETS = [
   './js/bbk.js',
   './js/calendar-delivery.js',
   './js/kalender.js',
+  // optionaler Barcode-Scanner
+  './css/scanner.css',
+  './js/scanner.js',
+  './js/product-lookup.js',
+  './js/vendor/zxing-reader.js',
+  './js/vendor/zxing_reader.wasm',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

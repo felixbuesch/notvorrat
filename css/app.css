@@ -271,6 +271,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); outlin
 .bar span { display: block; height: 100%; background: var(--green-border); }
 .source { color: var(--muted); font-size: 15px; margin-top: 16px; }
 
+/* Schalter-Zeile (Einstellungen) */
+.switch-row { display: flex; align-items: center; gap: 14px; min-height: 56px; cursor: pointer; margin-bottom: 6px; }
+
 /* ---------- Kalender ---------- */
 .steps { padding-left: 1.4em; margin: 0 0 12px; }
 .steps li { margin-bottom: 8px; }
@@ -361,3 +364,6 @@ details.card > .btn, details.card > .hint { margin-top: 10px; }
 @media (max-width: 359px) {
   .tabbar span { white-space: normal; overflow: visible; text-overflow: clip; hyphens: auto; -webkit-hyphens: auto; line-height: 1.1; text-align: center; }
 }
+
+/* optionaler Barcode-Scanner: Hinweis unter dem Knopf im Formular */
+#scan-result { margin: 8px 0 14px; }

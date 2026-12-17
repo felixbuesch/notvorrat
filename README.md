@@ -49,6 +49,7 @@ Bildschirmfotos vom iPhone (Seitentaste und Lauter-Taste gleichzeitig drücken).
 | 6 | Kalender-Erinnerungen als `.ics` mit stabiler UID; nur neue oder geänderte Artikel | `js/ics.js`, `js/calendar-delivery.js`, `kalender.html` |
 | 7 | Sicherung und Wiederherstellung als JSON, Erinnerung nach mehr als 60 Tagen | `makeBackup()`, `parseBackup()` |
 | 8 | BBK-Checkliste für 10 Tage zum Abhaken (mit Fortschritt), nach Personenzahl skaliert; „Eintragen“ übernimmt einen Eintrag in den Vorrat und hakt ihn ab | `js/bbk.js`, `renderCheckliste()` |
+| 9 | Optional: Barcode scannen (Kamera, Foto oder Nummer) → Name und Kategorie aus Open Food Facts; in den Einstellungen abschaltbar | `js/scanner.js`, `js/product-lookup.js` |
 
 ### Farblogik
 
@@ -147,6 +148,49 @@ Person: 20 l Getränke, 3,5 kg Getreideprodukte, 4,0 kg Gemüse und Hülsenfrüc
 Aufteilung auf einzelne Beispielartikel ist ein Vorschlag. Bitte gelegentlich mit
 [bbk.bund.de](https://www.bbk.bund.de) abgleichen.
 
+### Barcode-Scanner (optional, abschaltbar, ausbaubar)
+
+Im Formular „Neuer Artikel“ gibt es den Knopf **„Barcode scannen“**:
+
+1. Die Kamera startet und erkennt den Strichcode (EAN-13, EAN-8, UPC-A/E) automatisch.
+   Ausweichwege sind **„Stattdessen ein Foto machen“** und **„Nummer eintippen“** (mit Prüfziffernkontrolle).
+2. Zur Nummer wird der Name gesucht: zuerst **im eigenen Vorrat** (das klappt auch offline),
+   dann bei **Open Food Facts**, für Drogerieartikel bei **Open Beauty Facts**.
+3. Name („Marke Produkt (Packungsgröße)“) und Kategorie werden eingetragen. **Menge und Ablaufdatum trägt sie
+   selbst ein.** Das Datum steht nicht im Barcode, und Texterkennung ist bei Stempeldruck zu unzuverlässig.
+
+- **Datenschutz:** Ins Internet geht nur die Barcode-Nummer (`…/api/v2/product/<nummer>.json`), sonst nichts.
+  Der Hinweis dazu steht in den Einstellungen.
+- **Technik:** [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) 3.1.8 (MIT), lokal in `js/vendor/`, rund 1 MB.
+  Es wird erst geladen, wenn jemand auf „Barcode scannen“ tippt, und ist für den Offline-Betrieb vorab im Cache.
+- **Auf dem iPhone prüfen:** Kamera-Freigabe in der Home-Bildschirm-App (iOS fragt beim ersten Scan nach)
+  und Erkennung bei schlechtem Licht.
+
+#### Abschalten (ohne Code)
+
+In der App: **Einstellungen → Barcode-Scanner** → Haken entfernen. Der Knopf verschwindet, und der Scanner wird
+nie geladen. Es gibt dann weder eine Kamera-Abfrage noch Anfragen ins Internet. Der Haken ist Teil der Sicherung.
+
+#### Barcode-Scanner entfernen (Code)
+
+Der Scanner steckt in **einem einzigen Commit** („Optionaler Barcode-Scanner“). Zusätzlich liegt der Stand davor
+im Branch `vor-barcode-scanner`.
+
+- **Am einfachsten:** den Commit rückgängig machen. Die anderen Änderungen bleiben erhalten:
+  ```bash
+  git revert <commit-des-scanners>
+  ```
+  ```bash
+  git push
+  ```
+- **Von Hand:** die Dateien `js/scanner.js`, `js/product-lookup.js`, `css/scanner.css`, `js/vendor/` und
+  `tests/fixtures/` löschen. Dann alle Stellen entfernen, die mit „optionaler Barcode-Scanner“ bzw. `scanner`
+  markiert sind: in `js/app.js` (Knopf im Formular, Einstellung, `DEFAULT_SETTINGS.scanner`), `sw.js` (5 Zeilen in
+  `ASSETS`), am Ende von `css/app.css` und die vier „Barcode-Scanner“-Schritte in `tests/e2e.mjs` sowie die drei
+  Unit-Tests am Ende von `tests/unit.test.mjs`.
+
+Gespeicherte Artikel behalten nach dem Ausbau einfach ihr unbenutztes Feld `barcode`. Das schadet nicht.
+
 Hinweis zu den Kategorien: Statt „Babynahrung/Sonstiges“ heißt die Kategorie in der App **„Babynahrung“**, weil es
 „Sonstiges“ schon als eigene Kategorie gibt und zwei ähnliche Einträge verwirren würden.
 
@@ -204,18 +248,18 @@ Die Python-Prüfung braucht `pip install icalendar`.
 
 **Was getestet wird:**
 
-- *Unit (19 Tests):* Berlin-„heute“ um Mitternacht in Winter- und Sommerzeit und an Silvester; Tagesdifferenzen über die
+- *Unit (22 Tests):* Berlin-„heute“ um Mitternacht in Winter- und Sommerzeit und an Silvester; Tagesdifferenzen über die
   Zeitumstellung und das Schaltjahr; Farblogik gestern/heute/morgen/30/31 Tage und eine geänderte Schwelle; RFC-5545-Escaping
   und -Zeilenfaltung mit Umlauten und Emoji; vollständige `.ics` mit **ical.js** (Mozilla) geparst und Alarmzeit
   nachgerechnet; Export-Merker (neu/geändert/Mengenänderung/abgelaufen/ohne Datum); Hin- und Rückweg der Safari-Übergabe.
-- *E2E (22 Schritte, Chromium mit iPhone-13-Emulation, Zeitzone Europe/Berlin):* Anlegen mit Pflichtfeldprüfung,
+- *E2E (26 Schritte, Chromium mit iPhone-13-Emulation, Zeitzone Europe/Berlin):* Anlegen mit Pflichtfeldprüfung,
   Farben und Sortierung, Suche und Filter, Menge verringern, Bearbeiten und Löschen mit Rückfrage, **Persistenz nach
   vollständigem Browser-Neustart**, **Offline-Start bei gestopptem Server** (inklusive Neustart im Offline-Zustand und
   Anlegen eines Artikels), **`.ics`-Export über die Service-Worker-Adresse** (Dateityp `text/calendar` und Inhalt geprüft),
   keine Dubletten nach „Ja, hat geklappt“, gleiche UID mit SEQUENCE 1 bei Änderung, Übergabeseite `kalender.html`,
   Standalone-Verhalten (`target=_blank`), Sicherung und Wiederherstellung (auch mit ungültiger Datei),
   Backup-Erinnerung nach 61 Tagen, Warnschwelle, Checkliste (Abhaken, Neuladen, automatisches Abhaken, Sicherung, Zurücksetzen), Layoutregeln (kein horizontales Scrollen,
-  Touch-Flächen ≥ 44 px, Fließtext ≥ 17 px und Nebentexte ≥ 15 px, keine abgeschnittenen Tab-Beschriftungen), Screenshots hell und dunkel.
+  Barcode-Scanner (Foto, Eintippen mit Prüfziffer, „schon im Vorrat“ ohne Netzanfrage, unbekanntes Produkt, Abschalten, Live-Kamera mit simuliertem Kamerabild; Open Food Facts wird dabei simuliert), Touch-Flächen ≥ 44 px, Fließtext ≥ 17 px und Nebentexte ≥ 15 px, keine abgeschnittenen Tab-Beschriftungen), Screenshots hell und dunkel.
 - *Python `icalendar`:* zweite, unabhängige Prüfung der exportierten Dateien (CRLF, ≤ 75 Oktette, Pflichtfelder,
   ganztägig, eindeutige UIDs, zwei Alarme).
 
@@ -241,6 +285,10 @@ js/calendar-delivery.js Übergabe an den Kalender (Service-Worker-URL / Blob / S
 js/share.js             Web Share API, Download, Base64url
 js/bbk.js               BBK-Checkliste
 js/kalender.js          Logik der Übergabeseite
+js/scanner.js           optional: Kamera-Ansicht des Barcode-Scanners
+js/product-lookup.js    optional: Prüfziffer, Produktsuche (Open Food Facts)
+js/vendor/              optional: zxing-wasm (Barcode-Erkennung), MIT-Lizenz
+css/scanner.css         optional: Gestaltung der Kamera-Ansicht
 icons/                  apple-touch-icon (180), 192, 512, maskable 512 (aus tools/make-icons.mjs)
 tests/                  Unit-, E2E- und Python-Validierung
 tools/serve.mjs         lokaler Server unter /notvorrat/

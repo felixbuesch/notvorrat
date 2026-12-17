@@ -10,13 +10,14 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
 export const UNITS = ['Stück', 'Liter', 'kg', 'Packungen'];
 
-const DEFAULT_SETTINGS = { warnDays: 30, alarmDays: 14, persons: 1 };
+// scanner: optionaler Barcode-Scanner (abschaltbar in den Einstellungen, ausbaubar – siehe README)
+const DEFAULT_SETTINGS = { warnDays: 30, alarmDays: 14, persons: 1, scanner: true };
 const BACKUP_REMIND_DAYS = 60;
 
 const state = {
@@ -340,6 +341,9 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
 
   openSheet(`
     <h2>${isNew ? 'Neuer Artikel' : 'Artikel bearbeiten'}</h2>
+    ${isNew && state.settings.scanner ? `
+    <button type="button" class="btn btn-block btn-secondary btn-large" data-action="scan">Barcode scannen</button>
+    <p class="hint" id="scan-result" aria-live="polite">Oder alles selbst eintragen:</p>` : ''}
     <form id="item-form" novalidate>
       <label class="field">
         <span class="label">Name <span class="req">(Pflicht)</span></span>
@@ -384,6 +388,38 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
     </form>`, {
     onOpen(root) {
       const form = $('#item-form', root);
+      let scannedCode = null;
+      // --- optionaler Barcode-Scanner (Modul wird erst beim Antippen geladen) ---
+      const scanBtn = $('[data-action="scan"]', root);
+      if (scanBtn) {
+        scanBtn.addEventListener('click', async () => {
+          const out = $('#scan-result', root);
+          let res;
+          try {
+            const { openScanner } = await import('./scanner.js');
+            res = await openScanner({ items: state.items });
+          } catch {
+            out.textContent = 'Der Scanner konnte nicht geladen werden. Bitte alles selbst eintragen.';
+            return;
+          }
+          if (!res) return;
+          scannedCode = res.code;
+          const r = res.result;
+          if (r.status === 'found' || r.status === 'local') {
+            form.elements.name.value = r.name;
+            if (CATEGORIES.includes(r.category)) form.elements.category.value = r.category;
+            out.innerHTML = r.status === 'local'
+              ? `<b>Diesen Artikel haben Sie schon im Vorrat.</b> Bitte Menge und Datum eintragen.`
+              : `<b>Gefunden.</b> Bitte prüfen, dann <b>Menge</b> und <b>Datum</b> eintragen.`;
+          } else {
+            out.innerHTML = r.status === 'offline'
+              ? '<b>Kein Internet.</b> Der Name konnte nicht gesucht werden. Bitte selbst eintragen.'
+              : '<b>Produkt nicht gefunden.</b> Bitte den Namen selbst eintragen.';
+          }
+          out.classList.add('scan-result');
+          form.elements[r.status === 'found' || r.status === 'local' ? 'quantity' : 'name'].focus();
+        });
+      }
       const dateInput = form.elements.expiry;
       const clearBtn = $('[data-action="clear-date"]', root);
       dateInput.addEventListener('change', () => { clearBtn.hidden = !dateInput.value; });
@@ -408,6 +444,7 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
           expiry: isValidIsoDate(expiry) ? expiry : '',
           location: form.elements.location.value.trim(),
           note: form.elements.note.value.trim(),
+          ...(scannedCode ? { barcode: scannedCode } : {}),
           createdAt: it.createdAt || now,
           updatedAt: now,
         };
@@ -746,6 +783,16 @@ function renderEinstellungen() {
       </label>
     </section>
     <section class="card">
+      <h2>Barcode-Scanner</h2>
+      <label class="switch-row">
+        <input type="checkbox" class="check-box" id="set-scanner" ${s.scanner ? 'checked' : ''}>
+        <span>Knopf <b>„Barcode scannen“</b> beim Hinzufügen anzeigen</span>
+      </label>
+      <p class="hint">Der Scanner liest den Strichcode mit der Kamera und sucht den Produktnamen.
+      Dafür wird nur die Nummer des Strichcodes an die freie Datenbank Open Food Facts geschickt.
+      Ohne Internet muss der Name selbst eingetragen werden. Das Ablaufdatum tragen Sie immer selbst ein.</p>
+    </section>
+    <section class="card">
       <h2>Hilfe</h2>
       <a class="btn btn-block btn-secondary" href="anleitung.html">Anleitung anzeigen</a>
       <p class="hint">Alle Daten bleiben auf diesem iPhone. Die App funktioniert auch ohne Internet.</p>
@@ -798,6 +845,7 @@ export function parseBackup(text) {
     warnDays: Number.isInteger(s.warnDays) && s.warnDays > 0 ? s.warnDays : DEFAULT_SETTINGS.warnDays,
     alarmDays: Number.isInteger(s.alarmDays) && s.alarmDays > 0 ? s.alarmDays : DEFAULT_SETTINGS.alarmDays,
     persons: Number.isInteger(s.persons) && s.persons > 0 ? s.persons : DEFAULT_SETTINGS.persons,
+    scanner: typeof s.scanner === 'boolean' ? s.scanner : DEFAULT_SETTINGS.scanner,
   };
   const checklist = Array.isArray(data.checklist) ? data.checklist.filter((k) => typeof k === 'string') : [];
   return { items, settings, checklist, exportedAt: data.exportedAt };
@@ -890,6 +938,7 @@ function bindEvents() {
       await setChecked(t.dataset.key, t.checked);
       renderCheckliste();
     }
+    if (t.id === 'set-scanner') { state.settings.scanner = t.checked; await saveSettings(); toast(t.checked ? 'Scanner eingeschaltet.' : 'Scanner ausgeschaltet.'); }
     if (t.id === 'set-persons') { state.settings.persons = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
     if (t.id === 'restore-input' && t.files && t.files[0]) {
       const f = t.files[0];

@@ -10,7 +10,7 @@ const BASE = '/notvorrat/';
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.ics': 'text/calendar; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
+  '.png': 'image/png', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.ics': 'text/calendar; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
 };
 
 export function startServer(port = 8080) {

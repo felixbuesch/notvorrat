@@ -194,3 +194,45 @@ test('Übergabe-Daten für Safari: Hin- und Rückweg identisch', () => {
   const b = buildIcs(dec.items, { alarmDays: 14, now: NOW });
   assert.equal(b, a, 'gleiche .ics-Datei aus beiden Wegen');
 });
+
+// ---------------- Optionaler Barcode-Scanner: Produktsuche ----------------
+import { isValidGtin, mapCategory, buildName, parseOffResponse, lookupProduct } from '../js/product-lookup.js';
+
+test('Barcode: Prüfziffer EAN-13, EAN-8, UPC-A', () => {
+  assert.ok(isValidGtin('4008452011007'));
+  assert.ok(!isValidGtin('4008452011008'));
+  assert.ok(isValidGtin('96385074'));      // EAN-8
+  assert.ok(isValidGtin('036000291452'));  // UPC-A
+  assert.ok(!isValidGtin('12345'));
+  assert.ok(!isValidGtin('40084520110a7'));
+});
+
+test('Barcode: Name und Kategorie aus Open Food Facts', () => {
+  assert.equal(buildName({ name: 'Naturell', brand: 'Gerolsteiner, Bitburger', size: '1,5 l' }), 'Gerolsteiner Naturell (1,5 l)');
+  assert.equal(buildName({ name: 'Gerolsteiner Naturell', brand: 'Gerolsteiner', size: '' }), 'Gerolsteiner Naturell');
+  assert.equal(mapCategory(['en:beverages', 'en:waters']), 'Getränke');
+  assert.equal(mapCategory(['en:plant-based-foods', 'en:pastas']), 'Trockenwaren');
+  assert.equal(mapCategory(['en:canned-foods', 'en:canned-vegetables']), 'Konserven');
+  assert.equal(mapCategory(['en:meals', 'en:ravioli']), 'Fertiggerichte');
+  assert.equal(mapCategory(['en:baby-foods']), 'Babynahrung');
+  assert.equal(mapCategory([], true), 'Hygiene/Medizin');
+  assert.equal(mapCategory(['en:chocolates']), 'Sonstiges');
+  assert.deepEqual(parseOffResponse({ status: 1, product: { product_name_de: 'Ravioli', brands: 'Maggi', quantity: '800 g', categories_tags: ['en:meals'] } }),
+    { name: 'Maggi Ravioli (800 g)', category: 'Fertiggerichte', size: '800 g' });
+  assert.equal(parseOffResponse({ status: 0 }), null);
+});
+
+test('Barcode: Suche – eigener Vorrat zuerst, dann online, sonst „nicht gefunden“/„offline“', async () => {
+  const items = [{ barcode: '4008452011007', name: 'Mein Wasser', category: 'Getränke' }];
+  const never = () => { throw new Error('darf nicht aufgerufen werden'); };
+  assert.equal((await lookupProduct('4008452011007', { items, fetchFn: never })).status, 'local');
+  const calls = [];
+  const okFetch = async (url) => { calls.push(url); return { ok: true, json: async () => ({ status: 1, product: { product_name: 'Reis', brands: 'X', categories_tags: ['en:rices'] } }) }; };
+  const r = await lookupProduct('96385074', { fetchFn: okFetch });
+  assert.equal(r.status, 'found'); assert.equal(r.name, 'X Reis'); assert.equal(r.category, 'Trockenwaren');
+  assert.match(calls[0], /^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/96385074\.json\?fields=/);
+  const notFound = async () => ({ ok: false, json: async () => ({ status: 0 }) });
+  assert.equal((await lookupProduct('96385074', { fetchFn: notFound })).status, 'notfound');
+  const offline = async () => { throw new TypeError('Failed to fetch'); };
+  assert.equal((await lookupProduct('96385074', { fetchFn: offline })).status, 'offline');
+});

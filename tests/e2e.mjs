@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { startServer } from '../tools/serve.mjs';
 import { todayIso, addDays } from '../js/dates.js';
 import { encodePayload } from '../js/calendar-delivery.js';
@@ -401,7 +402,7 @@ try {
 
   await step('Checkliste: abhaken, bleibt nach Neustart, „Eintragen“ hakt automatisch ab', async () => {
     await page.locator('.tabbar').getByRole('button', { name: 'Checkliste' }).click();
-    const total = await page.locator('.check-box').count();
+    const total = await page.locator('#view-checkliste .check-box').count();
     await page.getByText(`0 von ${total} abgehakt`).waitFor();
     // Abhaken durch Tippen auf die ganze Zeile (nicht nur das kleine Kästchen)
     const wasser = page.locator('li.check-item', { hasText: 'Mineralwasser' });
@@ -467,6 +468,117 @@ try {
       assert.deepEqual(r.tiny, [], `${view}: zu kleine Schrift`);
       assert.deepEqual(r.cut, [], `${view}: abgeschnittene Tab-Beschriftung`);
       assert.deepEqual(r.visibleErrors, [], `${view}: versteckte Elemente sichtbar`);
+    }
+  });
+
+  // ---------- Optionaler Barcode-Scanner ----------
+  const BARCODE_PNG = join(HERE, 'fixtures', 'ean13-4008452011007.png');
+  const offProduct = { status: 1, product: { product_name_de: 'Naturell', brands: 'Gerolsteiner', quantity: '1,5 l', categories_tags: ['en:beverages', 'en:waters'] } };
+  const offRequests = [];
+  async function routeOff(c, answer) {
+    await c.unroute('https://world.openfoodfacts.org/**').catch(() => {});
+    await c.unroute('https://world.openbeautyfacts.org/**').catch(() => {});
+    for (const host of ['world.openfoodfacts.org', 'world.openbeautyfacts.org']) {
+      await c.route(`https://${host}/**`, (route) => {
+        offRequests.push(route.request().url());
+        return route.fulfill({ status: answer.status === 1 ? 200 : 404, json: answer, headers: { 'Access-Control-Allow-Origin': '*' } });
+      });
+    }
+  }
+
+  await step('Barcode-Scanner: Foto → Produkt gefunden → Formular ausgefüllt', async () => {
+    await routeOff(ctx, offProduct);
+    await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Barcode scannen' }).click();
+    await page.locator('.scanner').waitFor();
+    // Ohne Kamera (headless): freundlicher Hinweis, Foto und Eintippen bleiben möglich
+    await page.locator('.scanner-msg', { hasText: 'Foto' }).waitFor();
+    await shot(page, '10-scanner.png');
+    await page.locator('.scanner-photo').setInputFiles(BARCODE_PNG);
+    await page.locator('.scanner').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('#item-form input[name="name"]').inputValue(), 'Gerolsteiner Naturell (1,5 l)');
+    assert.equal(await page.locator('#item-form select[name="category"]').inputValue(), 'Getränke');
+    await page.locator('#scan-result', { hasText: 'Gefunden' }).waitFor();
+    // Nur die Barcode-Nummer geht ins Netz
+    assert.match(offRequests.at(-1), /^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/4008452011007\.json\?fields=[a-z_,]+$/);
+    await page.locator('#item-form input[name="quantity"]').fill('6');
+    await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 200));
+    await shot(page, '11-scanner-ergebnis.png');
+    await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForSelector('#sheet', { state: 'hidden' });
+    await cardFor(page, 'Gerolsteiner Naturell (1,5 l)').waitFor();
+    const saved = await page.evaluate(async () => (await (await import('./js/db.js')).getAllItems()).find((i) => i.name.startsWith('Gerolsteiner')));
+    assert.equal(saved.barcode, '4008452011007');
+  });
+
+  await step('Barcode-Scanner: Nummer eintippen, schon im Vorrat, unbekanntes Produkt', async () => {
+    const before = offRequests.length;
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Barcode scannen' }).click();
+    await page.getByRole('button', { name: 'Nummer eintippen' }).click();
+    await page.locator('#scan-manual').fill('4008452011008'); // falsche Prüfziffer
+    await page.getByRole('button', { name: 'Produkt suchen' }).click();
+    await page.getByText('Diese Nummer stimmt nicht.').waitFor();
+    await page.locator('#scan-manual').fill('4008452011007');
+    await page.getByRole('button', { name: 'Produkt suchen' }).click();
+    await page.locator('#scan-result', { hasText: 'schon im Vorrat' }).waitFor();
+    assert.equal(offRequests.length, before, 'bekannter Barcode: keine Anfrage ins Netz');
+    assert.equal(await page.locator('#item-form input[name="name"]').inputValue(), 'Gerolsteiner Naturell (1,5 l)');
+    await page.locator('#item-form').getByRole('button', { name: 'Abbrechen' }).click();
+    // Unbekanntes Produkt
+    await routeOff(ctx, { status: 0 });
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Barcode scannen' }).click();
+    await page.getByRole('button', { name: 'Nummer eintippen' }).click();
+    await page.locator('#scan-manual').fill('96385074');
+    await page.getByRole('button', { name: 'Produkt suchen' }).click();
+    await page.locator('#scan-result', { hasText: 'Produkt nicht gefunden' }).waitFor();
+    assert.equal(await page.locator('#item-form input[name="name"]').inputValue(), '');
+    // Abbrechen im Scanner lässt das Formular unverändert
+    await page.getByRole('button', { name: 'Barcode scannen' }).click();
+    await page.locator('.scanner').getByRole('button', { name: 'Abbrechen' }).click();
+    await page.locator('.scanner').waitFor({ state: 'detached' });
+    await page.locator('#item-form').getByRole('button', { name: 'Abbrechen' }).click();
+  });
+
+  await step('Barcode-Scanner: in den Einstellungen abschaltbar', async () => {
+    await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
+    await page.getByText('„Barcode scannen“ beim Hinzufügen anzeigen').click();
+    await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Barcode scannen' }).count(), 0);
+    await page.locator('#item-form').getByRole('button', { name: 'Abbrechen' }).click();
+    await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
+    await page.getByText('„Barcode scannen“ beim Hinzufügen anzeigen').click();
+    assert.equal(await page.locator('#set-scanner').isChecked(), true);
+  });
+
+  await step('Barcode-Scanner: live mit (simulierter) Kamera', async () => {
+    let hasFfmpeg = true;
+    try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch { hasFfmpeg = false; }
+    if (!hasFfmpeg) { process.stdout.write('(übersprungen: ffmpeg fehlt) '); return; }
+    const y4m = join(OUT, 'kamera.y4m');
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-loop', '1', '-i', BARCODE_PNG, '-vf',
+      'scale=900:-2,pad=1280:720:(ow-iw)/2:(oh-ih)/2:white,format=yuv420p', '-t', '3', '-r', '10', y4m]);
+    const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${y4m}`] });
+    try {
+      const c = await b.newContext({ ...devices['iPhone 13'], locale: 'de-DE', timezoneId: 'Europe/Berlin', permissions: ['camera'] });
+      await routeOff(c, offProduct);
+      const p = await c.newPage();
+      await p.goto(URL_APP);
+      await p.waitForSelector('html[data-ready="1"]');
+      await p.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+      await p.getByRole('button', { name: 'Barcode scannen' }).click();
+      await p.locator('.scanner').waitFor();
+      await p.locator('.scanner-msg', { hasText: 'in den Rahmen' }).waitFor({ timeout: 10000 });
+      await shot(p, '12-scanner-kamera.png');
+      await p.locator('.scanner').waitFor({ state: 'detached', timeout: 20000 });
+      assert.equal(await p.locator('#item-form input[name="name"]').inputValue(), 'Gerolsteiner Naturell (1,5 l)');
+      // Kamera ist danach wieder aus
+      assert.equal(await p.evaluate(() => document.querySelectorAll('video').length), 0);
+    } finally {
+      await b.close();
     }
   });
 
