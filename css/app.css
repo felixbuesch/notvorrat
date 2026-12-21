@@ -22,7 +22,6 @@
   /* Flächen */
   --surface: #f7f4d5;
   --field: #fffef2;
-  --bar-bg: #f7f4d5ed;
   --s-text: #0a2a1e;
   --s-muted: #505d49;
   --s-border: #cfcc9f;
@@ -51,7 +50,6 @@
 
   --surface: #0d2e21;
   --field: #0a2419;
-  --bar-bg: #123a2bed;
   --s-text: #f7f4d5;
   --s-muted: #b9c7a0;
   --s-border: #2b5a45;
@@ -65,7 +63,8 @@
   --green: #b7cb8c;
 }
 
-.card, .group, .sheet-panel, .tabbar, .scanner-panel {
+.tabbar { --focus: #105666; }
+.card, .group, .sheet-panel, .scanner-panel {
   --text: var(--s-text);
   --muted: var(--s-muted);
   --border: var(--s-border);
@@ -350,9 +349,9 @@ label.row { cursor: pointer; }
   max-width: 480px; margin: 0 auto;
   display: flex; padding: 4px;
   border-radius: 999px;
-  background: var(--bar-bg);
+  background: #d3968cf2; /* Rosy brown, hell wie dunkel */
   -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
-  box-shadow: 0 0 0 0.5px var(--border), 0 8px 28px rgba(0, 20, 12, 0.28);
+  box-shadow: 0 8px 28px rgba(0, 20, 12, 0.28);
 }
 .tabbar button {
   flex: 1 1 0; min-width: 0;
@@ -360,13 +359,12 @@ label.row { cursor: pointer; }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   background: none; border: 0; border-radius: 999px;
   font: inherit; font-size: clamp(11.5px, 3.15vw, 13px); font-weight: 600; letter-spacing: -0.15px;
-  color: var(--muted);
+  color: var(--deep);
   cursor: pointer; touch-action: manipulation;
   padding: 4px 2px;
 }
 .tabbar svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tabbar button[aria-current="page"] { color: var(--primary); background: color-mix(in srgb, var(--primary) 13%, transparent); }
-:root[data-theme="dark"] .tabbar button[aria-current="page"] { color: #cfe0a6; }
+.tabbar button[aria-current="page"] { color: #f7f4d5; background: #0a3323; }
 .tabbar span { white-space: normal; overflow-wrap: normal; line-height: 1.1; text-align: center; max-width: 100%; }
 
 /* ---------- Bottom-Sheet ---------- */

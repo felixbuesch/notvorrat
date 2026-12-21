@@ -968,7 +968,7 @@ function bindEvents() {
       renderCheckliste();
     }
     if (t.id === 'set-scanner') { state.settings.scanner = t.checked; await saveSettings(); toast(t.checked ? 'Scanner eingeschaltet.' : 'Scanner ausgeschaltet.'); }
-    if (t.id === 'set-theme') { state.settings.theme = t.value; await saveSettings(); window.setNotvorratTheme(t.value); }
+    if (t.id === 'set-theme') { state.settings.theme = t.value; window.setNotvorratTheme(t.value); await saveSettings(); toast('Gespeichert.'); }
     if (t.id === 'set-persons') { state.settings.persons = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
     if (t.id === 'restore-input' && t.files && t.files[0]) {
       const f = t.files[0];

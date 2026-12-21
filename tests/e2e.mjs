@@ -594,8 +594,10 @@ try {
     assert.equal(await theme(), 'dark');
     await page.getByLabel('Hell oder dunkel').selectOption('light');
     assert.equal(await theme(), 'light');
+    await page.evaluate(() => { document.querySelector('#toast').hidden = true; });
     await page.getByLabel('Hell oder dunkel').selectOption('dark');
     assert.equal(await theme(), 'dark');
+    await page.getByText('Gespeichert.').waitFor();
     await page.reload();
     await page.waitForSelector('html[data-ready="1"]');
     assert.equal(await theme(), 'dark');
