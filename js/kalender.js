@@ -12,7 +12,7 @@ function esc(s) {
 }
 
 function fail() {
-  content.innerHTML = `<section class="card card-soon">
+  content.innerHTML = `<section class="card">
     <h2>Keine Termine gefunden</h2>
     <p>Bitte öffnen Sie die App <b>Notvorrat</b> und tippen Sie im Bereich <b>„Kalender“</b>
     auf <b>„Neue Erinnerungen zum Kalender hinzufügen“</b>.</p>
@@ -36,13 +36,13 @@ async function main() {
   const blobUrl = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
 
   content.innerHTML = `
-    <section class="card card-info">
-      <p class="summary-big">${items.length} ${items.length === 1 ? 'Termin' : 'Termine'}</p>
-      <ul class="plain">${items.slice(0, 8).map((it) => `<li>${esc(it.name)} – ${formatDate(it.expiry)}</li>`).join('')}${items.length > 8 ? `<li>… und ${items.length - 8} weitere</li>` : ''}</ul>
-      <a class="btn btn-block btn-primary btn-large" id="go" href="${esc(primary.url)}">Termine zum Kalender hinzufügen</a>
+    <section class="hero hero-soon">
+      <p class="hero-title">${items.length} ${items.length === 1 ? 'Termin' : 'Termine'}</p>
+      <ul>${items.slice(0, 8).map((it) => `<li>${esc(it.name)} – ${formatDate(it.expiry)}</li>`).join('')}${items.length > 8 ? `<li>… und ${items.length - 8} weitere</li>` : ''}</ul>
+      <a class="btn btn-hero btn-large" id="go" href="${esc(primary.url)}">Termine zum Kalender hinzufügen</a>
     </section>
+    <h2 class="section-head">Danach</h2>
     <section class="card">
-      <h2>Danach</h2>
       <ol class="steps">
         <li>Tippen Sie oben rechts auf <b>„Alle hinzufügen“</b>.</li>
         <li>Wechseln Sie zurück zur App <b>Notvorrat</b> und tippen Sie dort auf <b>„Ja, hat geklappt“</b>.</li>

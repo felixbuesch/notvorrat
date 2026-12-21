@@ -4,40 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0a3323" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#04140d" media="(prefers-color-scheme: dark)">
   <title>Notvorrat – Anleitung</title>
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <style>
-    :root { --text:#1c1c1e; --bg:#fff; --muted:#45454a; --box:#f3f1ec; --blue:#0a58b0; --border:#c9c5bc; }
-    @media (prefers-color-scheme: dark) { :root { --text:#f4f4f5; --bg:#141414; --muted:#c9c9ce; --box:#222224; --blue:#6aaeff; --border:#3b3b3f; } }
+    :root { --ground:#0a3323; --on:#f7f4d5; --on2:#b9c7a0; --card:#f7f4d5; --text:#0a2a1e; --muted:#505d49; --key:#e3e1b8; --field:#fffef2; --border:#cfcc9f; --num:#0a3323; --num-text:#f7f4d5; }
+    @media (prefers-color-scheme: dark) { :root { --ground:#04140d; --card:#0d2e21; --text:#f7f4d5; --muted:#b9c7a0; --key:#1f4d3a; --field:#0a2419; --border:#2b5a45; --num:#839958; --num-text:#06201a; } }
     * { box-sizing: border-box; }
-    body { margin:0; background:var(--bg); color:var(--text); font:20px/1.5 -apple-system, BlinkMacSystemFont, system-ui, Helvetica, Arial, sans-serif;
-      padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 32px) calc(env(safe-area-inset-left) + 18px); }
-    main { max-width: 760px; margin: 0 auto; }
-    h1 { font-size: 32px; margin: 0 0 4px; }
-    h2 { font-size: 26px; margin: 0 0 8px; display:flex; gap:12px; align-items:center; }
-    .num { flex:none; display:inline-flex; width:44px; height:44px; border-radius:50%; background:var(--blue); color:#fff; align-items:center; justify-content:center; font-size:24px; }
-    .step { border:2px solid var(--border); border-radius:16px; padding:16px; margin:18px 0; background:var(--box); break-inside: avoid; page-break-inside: avoid; }
-    .step ol { padding-left: 1.3em; margin: 0; }
-    .step li { margin: 6px 0; }
-    .key { display:inline-block; border:2px solid var(--text); border-radius:8px; padding:0 8px; font-weight:700; white-space:nowrap; }
-    .icon { width:30px; height:30px; vertical-align:-7px; stroke: var(--blue); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-    .url { font-size: 22px; font-weight:700; word-break: break-all; border:2px dashed var(--border); padding:10px; border-radius:10px; background:var(--bg); }
-    .pic { margin: 12px 0 0; text-align:center; }
-    .pic img { max-width: 260px; width: 70%; border:2px solid var(--border); border-radius:18px; }
+    body { margin:0; background:var(--ground); color:var(--on); font:19px/1.5 -apple-system, BlinkMacSystemFont, system-ui, Helvetica, Arial, sans-serif;
+      padding: calc(env(safe-area-inset-top) + 20px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 32px) calc(env(safe-area-inset-left) + 16px); }
+    main { max-width: 700px; margin: 0 auto; }
+    h1 { font-size: 34px; line-height:1.2; letter-spacing:-.4px; margin: 0 0 8px; }
+    h2 { font-size: 24px; line-height:1.25; letter-spacing:-.2px; margin: 0 0 12px; display:flex; gap:12px; align-items:center; }
+    .num { flex:none; display:inline-flex; width:40px; height:40px; border-radius:50%; background:var(--num); color:var(--num-text); align-items:center; justify-content:center; font-size:21px; }
+    .step { border-radius:24px; padding:20px; margin:16px 0; background:var(--card); color:var(--text); break-inside: avoid; page-break-inside: avoid; }
+    .step > :last-child { margin-bottom: 0; }
+    .step ol, .step ul { padding-left: 1.3em; margin: 0; }
+    .step li { margin: 8px 0; }
+    .key { -webkit-box-decoration-break:clone; box-decoration-break:clone; border-radius:999px; padding:1px 12px; font-weight:600; background:var(--key); }
+    .icon { width:28px; height:28px; vertical-align:-7px; stroke: currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    .url { font-size: 20px; font-weight:700; word-break: break-all; padding:12px 16px; border-radius:16px; background:var(--field); }
+    .pic { margin: 16px 0; text-align:center; }
+    .pic img { max-width: 260px; width: 75%; border:1px solid var(--border); border-radius:28px; }
     .pic figcaption { font-size: 17px; color: var(--muted); }
-    .colors { list-style:none; padding:0; }
-    .colors li { margin:6px 0; display:flex; gap:10px; align-items:center; }
-    .dot { width:22px; height:22px; border-radius:50%; flex:none; border:2px solid rgba(0,0,0,.2); }
-    .note { color: var(--muted); font-size: 18px; }
-    .actions { display:flex; gap:12px; flex-wrap:wrap; margin: 12px 0 0; }
-    .btn { display:inline-flex; min-height:52px; align-items:center; justify-content:center; padding:10px 18px; border-radius:12px; font:inherit; font-weight:600; border:2px solid var(--border); background:var(--box); color:var(--text); text-decoration:none; cursor:pointer; }
-    .btn-primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+    .step .colors { list-style:none; padding:0; }
+    .colors li { display:flex; gap:12px; align-items:center; }
+    .badge { flex:none; width:32px; height:32px; border-radius:50%; fill:none; stroke:#0a2a1e; stroke-width:2.1; stroke-linecap:round; stroke-linejoin:round; }
+    .note { color: var(--muted); font-size: 17px; }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; margin: 16px 0 0; }
+    .btn { flex:1 1 200px; display:inline-flex; min-height:52px; align-items:center; justify-content:center; padding:10px 20px; border-radius:999px; font:inherit; font-size:17px; font-weight:600; border:0; background:#1c4a37; color:var(--on); text-decoration:none; cursor:pointer; }
+    .btn-primary { background:#839958; color:#06201a; }
     @media print {
-      :root { --text:#000; --bg:#fff; --muted:#333; --box:#fff; --blue:#000; --border:#000; }
+      :root { --ground:#fff; --on:#000; --card:#fff; --text:#000; --muted:#333; --key:#fff; --field:#fff; --border:#000; }
+      .step { border:1.5px solid #000; }
+      .key, .url { border:1px solid #000; }
       body { font-size: 15pt; padding: 0; }
       .actions { display:none; }
       .num { background:#000; color:#fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .dot { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .badge { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .pic img { max-width: 48mm; }
       @page { size: A4; margin: 14mm; }
     }
@@ -72,14 +77,14 @@
       <li>Falls ein Schalter <b>„Als Web-App öffnen“</b> erscheint: eingeschaltet lassen.</li>
       <li>Tippen Sie oben rechts auf <span class="key">Hinzufügen</span>.</li>
     </ol>
-    <p>Jetzt ist auf Ihrem Home-Bildschirm ein blaues Symbol mit einem Regal: <b>Notvorrat</b>.
+    <p>Jetzt ist auf Ihrem Home-Bildschirm ein dunkelgrünes Symbol mit einem Regal: <b>Notvorrat</b>.
     Öffnen Sie die App ab jetzt immer über dieses Symbol – auch ohne Internet.</p>
   </section>
 
   <section class="step">
     <h2><span class="num">3</span> Den ersten Artikel eintragen</h2>
     <ol>
-      <li>Tippen Sie auf <span class="key">＋ Artikel hinzufügen</span>.</li>
+      <li>Tippen Sie auf <span class="key">+ Artikel hinzufügen</span>.</li>
       <li><b>Tipp:</b> Tippen Sie auf <span class="key">Barcode scannen</span> und halten Sie den Strichcode der Packung vor die Kamera. Dann wird der Name von selbst eingetragen.</li>
       <li>Schreiben Sie den <b>Namen</b>, z.&nbsp;B. „Mineralwasser“.</li>
       <li>Wählen Sie <b>Kategorie</b>, <b>Menge</b> und <b>Einheit</b>.</li>
@@ -90,9 +95,9 @@
       <figcaption>So sieht Ihre Liste aus.</figcaption></figure>
     <p><b>Was die Farben bedeuten:</b></p>
     <ul class="colors">
-      <li><span class="dot" style="background:#d93025"></span> <b>Rot:</b> abgelaufen</li>
-      <li><span class="dot" style="background:#e07a00"></span> <b>Orange:</b> läuft bald ab (bald verbrauchen und neu kaufen)</li>
-      <li><span class="dot" style="background:#2e8b47"></span> <b>Grün:</b> alles in Ordnung</li>
+      <li><svg class="badge" style="background:#d3968c" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v6M12 16.6v.1"/></svg><span><b>Rosa, Ausrufezeichen:</b> abgelaufen</span></li>
+      <li><svg class="badge" style="background:#e0b04c" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5.2l3.2 2"/></svg><span><b>Gelb, Uhr:</b> läuft bald ab (bald verbrauchen und neu kaufen)</span></li>
+      <li><svg class="badge" style="background:#839958" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.8 12.4l2.9 2.9 5.6-6.2"/></svg><span><b>Grün, Häkchen:</b> alles in Ordnung</span></li>
     </ul>
     <p class="note">Etwas verbraucht? Tippen Sie beim Artikel auf <b>„Verbraucht …“</b>.</p>
   </section>
@@ -102,7 +107,7 @@
     <ol>
       <li>Tippen Sie unten auf <span class="key">Kalender</span>.</li>
       <li>Tippen Sie auf <span class="key">Neue Erinnerungen zum Kalender hinzufügen</span> und dann auf <span class="key">Zum Kalender</span>.</li>
-      <li>Safari öffnet sich. Tippen Sie auf den großen blauen Knopf <span class="key">Termine zum Kalender hinzufügen</span>.</li>
+      <li>Safari öffnet sich. Tippen Sie auf <span class="key">Termine zum Kalender hinzufügen</span>.</li>
       <li>Ein Fenster mit Ihren Terminen erscheint. Tippen Sie oben rechts auf <span class="key">Alle hinzufügen</span>.</li>
       <li>Gehen Sie zurück zur App Notvorrat und tippen Sie auf <span class="key">Ja, hat geklappt</span>.</li>
     </ol>

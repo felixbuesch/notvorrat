@@ -129,7 +129,7 @@ try {
     assert.equal(await page.locator('li.item').count(), 6);
   });
 
-  await step('Farblogik: gestern rot, heute/morgen/30 Tage orange, 31 Tage grün', async () => {
+  await step('Farblogik: gestern rosa, heute/morgen/30 Tage gelb, 31 Tage grün', async () => {
     const expect = {
       Thunfisch: ['status-expired', 'Seit gestern abgelaufen'],
       'H-Milch': ['status-soon', 'Läuft heute ab'],
@@ -392,12 +392,12 @@ try {
 
   await step('Einstellung Warnschwelle (7 Tage) ändert die Farben', async () => {
     await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
-    await page.getByLabel('Orange markieren, wenn ein Artikel abläuft innerhalb von').selectOption('7');
+    await page.getByLabel('Gelb markieren, wenn ein Artikel abläuft innerhalb von').selectOption('7');
     await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
     assert.ok((await cardFor(page, 'Mineralwasser').getAttribute('class')).includes('status-ok'));
     assert.ok((await cardFor(page, 'Zwieback').getAttribute('class')).includes('status-soon'));
     await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
-    await page.getByLabel('Orange markieren, wenn ein Artikel abläuft innerhalb von').selectOption('30');
+    await page.getByLabel('Gelb markieren, wenn ein Artikel abläuft innerhalb von').selectOption('30');
   });
 
   await step('Checkliste: abhaken, bleibt nach Neustart, „Eintragen“ hakt automatisch ab', async () => {
@@ -455,7 +455,7 @@ try {
         const tiny = [...document.querySelectorAll('main p, main li, main label')]
           // Fließtext 17 px (iOS-Standard), Hinweise und Nebentexte mindestens 15 px
           .filter((el) => el.offsetParent !== null
-            && parseFloat(getComputedStyle(el).fontSize) < (el.matches('.hint, .source, .check-qty, .item-meta, .item-note, .todo-sub') ? 15 : 17))
+            && parseFloat(getComputedStyle(el).fontSize) < (el.matches('.hint, .source, .check-qty, .item-meta, .item-note, .todo-sub, .section-note') ? 15 : 17))
           .map((el) => el.innerText.slice(0, 30));
         const cut = [...document.querySelectorAll('.tabbar span')]
           .filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.innerText);

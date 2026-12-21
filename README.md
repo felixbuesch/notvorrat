@@ -24,9 +24,9 @@ kommt eine Erinnerung über den iPhone-Kalender.
 
 1. **Link in Safari öffnen:** In Safari die Adresse `https://<github-name>.github.io/notvorrat/` eingeben.
 2. **Zum Home-Bildschirm:** Auf den Teilen-Knopf tippen (Quadrat mit Pfeil nach oben; unter iOS 26 erst auf **•••**,
-   dann **Teilen**). Dann **„Zum Home-Bildschirm“** und **„Hinzufügen“**. Die App ab jetzt immer über das blaue Symbol öffnen.
+   dann **Teilen**). Dann **„Zum Home-Bildschirm“** und **„Hinzufügen“**. Die App ab jetzt immer über das dunkelgrüne Symbol öffnen.
 3. **Erster Artikel:** **„＋ Artikel hinzufügen“**, Name, Menge und Datum eintragen, dann **„Speichern“**.
-   Rot heißt abgelaufen, Orange läuft bald ab, Grün ist in Ordnung.
+   Rosa mit Ausrufezeichen heißt abgelaufen, Gelb mit Uhr läuft bald ab, Grün mit Häkchen ist in Ordnung.
 4. **Erinnerungen in den Kalender:** Unten auf **„Kalender“** tippen, dann **„Neue Erinnerungen zum Kalender hinzufügen“** und
    **„Zum Kalender“**. Safari öffnet sich: dort auf **„Termine zum Kalender hinzufügen“**, dann oben rechts auf
    **„Alle hinzufügen“**. Zurück in der App **„Ja, hat geklappt“** antippen.
@@ -43,7 +43,7 @@ Bildschirmfotos vom iPhone (Seitentaste und Lauter-Taste gleichzeitig drücken).
 |---|---|---|
 | 1 | Artikel: Name, Kategorie, Menge und Einheit, Ablaufdatum, Lagerort, Notiz | `js/app.js` (Formular), Lagerort-Vorschläge per `datalist` |
 | 2 | Hinzufügen, Bearbeiten, Löschen (mit Rückfrage), „Verbraucht …“ (Menge per −/+ verringern oder „Alles verbraucht“) | eigene große Dialoge statt `confirm()` |
-| 3 | Sortierung (Standard: Ablaufdatum, sonst Name oder Kategorie), Farben Rot/Orange/Grün, Warnschwelle einstellbar | `js/dates.js` → `expiryStatus()` |
+| 3 | Sortierung (Standard: Ablaufdatum, sonst Name oder Kategorie), Farben Rosa/Gelb/Grün mit Symbol, Warnschwelle einstellbar | `js/dates.js` → `expiryStatus()` |
 | 4 | Große Hinweiskarte „X abgelaufen, Y laufen bald ab“ mit Knopf „Diese Artikel anzeigen“ | `summaryCard()` |
 | 5 | Suche (Name, Lagerort, Notiz) und Filter nach Kategorie | nur die Liste wird neu gezeichnet, die Tastatur bleibt offen |
 | 6 | Kalender-Erinnerungen als `.ics` mit stabiler UID; nur neue oder geänderte Artikel | `js/ics.js`, `js/calendar-delivery.js`, `kalender.html` |
@@ -57,10 +57,10 @@ Die Logik ist bewusst einfach und steht in `tests/unit.test.mjs` als Test:
 
 | Ablaufdatum | Farbe | Text |
 |---|---|---|
-| gestern oder früher | Rot | „Seit gestern abgelaufen“ |
-| **heute** | Orange | „Läuft heute ab“ (das Mindesthaltbarkeitsdatum gilt bis einschließlich heute) |
-| morgen | Orange | „Läuft morgen ab“ |
-| in genau 30 Tagen (Standard-Schwelle) | Orange | „Läuft in 30 Tagen ab“ |
+| gestern oder früher | Rosa | „Seit gestern abgelaufen“ |
+| **heute** | Gelb | „Läuft heute ab“ (das Mindesthaltbarkeitsdatum gilt bis einschließlich heute) |
+| morgen | Gelb | „Läuft morgen ab“ |
+| in genau 30 Tagen (Standard-Schwelle) | Gelb | „Läuft in 30 Tagen ab“ |
 | in 31 Tagen | Grün | „Haltbar bis …“ |
 | kein Datum | Grau | „Ohne Ablaufdatum“ (in der Liste ganz unten) |
 
@@ -112,7 +112,7 @@ Weg, den jede Website mit „Zum Kalender hinzufügen“ nutzt: Safari öffnet e
 > einmal mit dieser Liste prüfen:
 >
 > 1. Safari-Tab: Kalender → „Neue Erinnerungen …“ → „Zum Kalender“. Erscheint „Alle hinzufügen“?
-> 2. Vom Home-Bildschirm: dasselbe. Öffnet sich Safari mit „Termine übernehmen“? Und erscheint nach dem blauen Knopf
+> 2. Vom Home-Bildschirm: dasselbe. Öffnet sich Safari mit „Termine übernehmen“? Und erscheint nach dem Knopf „Termine zum Kalender hinzufügen“
 >    „Alle hinzufügen“?
 > 3. Falls nicht: „Andere Methode versuchen“ (Blob) bzw. in der App „Nein“ → „Datei teilen …“ testen.
 > 4. Die Termine im Kalender prüfen: ganztägig, mit zwei Hinweisen (14 Tage vorher, am Tag)?

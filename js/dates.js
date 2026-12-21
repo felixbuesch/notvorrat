@@ -62,8 +62,8 @@ export function formatDateLong(iso) {
 
 /**
  * Status eines Artikels.
- * - expired: Ablaufdatum liegt vor heute (rot)
- * - soon:    läuft heute oder in ≤ warnDays Tagen ab (orange)
+ * - expired: Ablaufdatum liegt vor heute (rosa)
+ * - soon:    läuft heute oder in ≤ warnDays Tagen ab (gelb)
  * - ok:      später (grün)
  * - none:    kein Ablaufdatum
  */

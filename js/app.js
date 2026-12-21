@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -240,7 +240,7 @@ function itemCard(it) {
   const meta = [`${fmtQty(it.quantity)} ${esc(it.unit)}`, esc(it.category)];
   if (it.location) meta.push(esc(it.location));
   // Bei „ok“ steht das Datum schon im Statustext
-  const date = status === 'expired' || status === 'soon' ? ` · <span class="item-date">${formatDate(it.expiry)}</span>` : '';
+  const date = status === 'expired' || status === 'soon' ? ` <span class="item-date">(${formatDate(it.expiry)})</span>` : '';
   return `<li class="item status-${status}">
     ${icon(status)}
     <div class="item-body">
@@ -325,6 +325,7 @@ let lastFocus = null;
 function openSheet(html, { onOpen } = {}) {
   const sheet = $('#sheet');
   lastFocus = document.activeElement;
+  $('#toast').hidden = true; // eine alte Kurzmeldung darf keine Knöpfe verdecken
   $('#sheet-body').innerHTML = html;
   sheet.hidden = false;
   document.body.classList.add('sheet-open');
@@ -596,22 +597,18 @@ function renderCheckliste() {
       </li>`;
     }).join('');
     const done = g.items.filter((bi) => state.checklist.has(bi.key)).length;
-    return `<section class="card check-group">
-      <h2>${esc(g.title)}</h2>
-      <p class="hint">${esc(g.hint)}</p>
-      <p class="progress ${done === g.items.length ? 'complete' : ''}">${done === g.items.length ? '✓ Alles abgehakt' : `${done} von ${g.items.length} abgehakt`}</p>
-      <ul class="check-list">${rows}</ul>
-    </section>`;
+    return `<h2 class="section-head">${esc(g.title)} <span class="section-count">${done}/${g.items.length}</span></h2>
+      <p class="section-note">${esc(g.hint)}</p>
+      <ul class="group check-list">${rows}</ul>`;
   }).join('');
 
   $('#view-checkliste').innerHTML = `
-    <section class="card card-info">
-      <p>Was wird für <b>10 Tage</b> empfohlen? Haken Sie ab, was Sie schon zu Hause haben
-      (berechnet für <b>${persons} ${plural(persons, 'Person', 'Personen')}</b>).</p>
+    <section class="card">
       <p class="progress" id="check-total">${doneAll} von ${total} abgehakt</p>
       <div class="bar" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneAll}"><span style="width:${pct}%"></span></div>
-      <p class="hint">Mit <b>„Eintragen“</b> kommt ein Artikel mit Ablaufdatum in Ihren Vorrat und wird automatisch abgehakt.</p>
-      <button class="btn btn-link" data-action="goto-settings">Personenzahl ändern</button>
+      <p>Empfohlen für <b>10 Tage</b> und <b>${persons} ${plural(persons, 'Person', 'Personen')}</b>. Haken Sie ab, was Sie zu Hause haben.</p>
+      <p>Mit <b>„Eintragen“</b> kommt ein Artikel mit Ablaufdatum in Ihren Vorrat.</p>
+      <button class="btn btn-block btn-secondary" data-action="goto-settings">Personenzahl ändern</button>
     </section>
     ${groups}
     ${doneAll ? '<button class="btn btn-block btn-secondary" data-action="reset-checklist">Alle Haken entfernen</button>' : ''}
@@ -646,32 +643,28 @@ function renderKalender() {
   const all = exportableItems(state.items, today());
   const a = state.settings.alarmDays;
   const statusHtml = all.length === 0
-    ? '<p>Es gibt noch keine Artikel mit Ablaufdatum in der Zukunft.</p>'
+    ? '<p class="hero-title">Noch keine Termine</p><p>Tragen Sie zuerst Artikel mit einem Ablaufdatum ein.</p>'
     : pending.length === 0
-      ? `<p class="summary-big">✓ Alle Erinnerungen sind im Kalender</p><p>${all.length} ${plural(all.length, 'Artikel', 'Artikel')} mit Erinnerung.</p>`
-      : `<p class="summary-big">${pending.length} ${plural(pending.length, 'Artikel ist', 'Artikel sind')} neu oder geändert</p>
-         <ul class="plain">${pending.slice(0, 6).map((it) => `<li>${esc(it.name)} – ${formatDate(it.expiry)}</li>`).join('')}${pending.length > 6 ? `<li>… und ${pending.length - 6} weitere</li>` : ''}</ul>`;
+      ? `<p class="hero-title">Alle Erinnerungen sind im Kalender</p><p>${all.length} Artikel mit Erinnerung.</p>`
+      : `<p class="hero-title">${pending.length} ${plural(pending.length, 'Artikel ist', 'Artikel sind')} neu oder geändert</p>
+         <ul>${pending.slice(0, 6).map((it) => `<li>${esc(it.name)} – ${formatDate(it.expiry)}</li>`).join('')}${pending.length > 6 ? `<li>… und ${pending.length - 6} weitere</li>` : ''}</ul>`;
 
   $('#view-kalender').innerHTML = `
-    <section class="card">
-      <h2>Erinnerungen im iPhone-Kalender</h2>
-      <p>Die App trägt für jeden Artikel einen Termin am Ablauftag in Ihren Kalender ein.
-      Ihr iPhone erinnert Sie dann <b>${a} Tage vorher</b> und <b>am Ablauftag</b>, jeweils um 9 Uhr.</p>
-    </section>
-    <section class="card ${pending.length ? 'card-soon' : 'card-ok'}">
+    <section class="hero ${pending.length ? 'hero-soon' : 'hero-ok'}">
       ${statusHtml}
-      <button class="btn btn-block btn-primary btn-large" data-action="export-new" ${pending.length ? '' : 'disabled'}>Neue Erinnerungen zum Kalender hinzufügen</button>
+      <button class="btn btn-hero btn-large" data-action="export-new" ${pending.length ? '' : 'disabled'}>Neue Erinnerungen zum Kalender hinzufügen</button>
     </section>
+    <p class="section-note after-hero">Ihr iPhone erinnert Sie <b>${a} Tage vorher</b> und <b>am Ablauftag</b>, jeweils um 9 Uhr.</p>
+    <h2 class="section-head">So geht es</h2>
     <section class="card">
-      <h2>So geht es</h2>
       <ol class="steps">
-        <li>Tippen Sie auf den blauen Knopf oben.</li>
+        <li>Tippen Sie oben auf <b>„Neue Erinnerungen zum Kalender hinzufügen“</b>.</li>
         <li>Es öffnet sich ein Fenster mit Ihren Terminen. Tippen Sie oben rechts auf <b>„Alle hinzufügen“</b>.</li>
         <li>Wechseln Sie zurück zur App Notvorrat und tippen Sie auf <b>„Ja, hat geklappt“</b>.</li>
       </ol>
       ${calendarMock()}
-      <p class="hint">Haben Sie einen Artikel verbraucht? Den Termin im Kalender können Sie dann einfach ignorieren oder löschen.</p>
     </section>
+    <p class="section-note after-hero">Artikel verbraucht? Den Termin im Kalender können Sie einfach ignorieren oder löschen.</p>
     <details class="card">
       <summary>Weitere Möglichkeiten</summary>
       <p>Falls Termine im Kalender fehlen, können Sie alle Erinnerungen noch einmal übergeben.
@@ -702,7 +695,7 @@ async function startExport(items) {
     <h2>Erinnerungen übergeben</h2>
     <p>${n} ${plural(n, 'Termin wird', 'Termine werden')} an Ihren Kalender übergeben.</p>
     <ol class="steps">
-      <li>Tippen Sie auf <b>„Zum Kalender“</b>.${standalone ? ' Safari öffnet sich. Tippen Sie dort auf den großen blauen Knopf.' : ''}</li>
+      <li>Tippen Sie auf <b>„Zum Kalender“</b>.${standalone ? ' Safari öffnet sich. Tippen Sie dort auf <b>„Termine zum Kalender hinzufügen“</b>.' : ''}</li>
       <li>Tippen Sie oben rechts auf <b>„Alle hinzufügen“</b>.</li>
       <li>Kommen Sie hierher zurück und tippen Sie auf <b>„Ja, hat geklappt“</b>.</li>
     </ol>
@@ -773,62 +766,53 @@ function renderEinstellungen() {
   const alarmValues = [...new Set([3, 7, 14, 21, 30, s.alarmDays])].sort((a, b) => a - b);
 
   $('#view-einstellungen').innerHTML = `
+    <h2 class="section-head first">Datensicherung</h2>
     <section class="card" id="backup-section">
-      <h2>Datensicherung</h2>
       <p>${backupInfo}</p>
-      <p>Tippen Sie auf <b>„Sicherung erstellen“</b> und dann im Teilen-Menü auf <b>„In Dateien sichern“</b>.
-      Wählen Sie <b>iCloud Drive</b> und tippen Sie auf <b>„Sichern“</b>.</p>
       <button class="btn btn-block btn-primary btn-large" data-action="backup">Sicherung erstellen</button>
-      <p class="hint">Wiederherstellen: Die Sicherungsdatei auswählen. Achtung, die aktuelle Liste wird dabei ersetzt.</p>
+      <p class="hint">Danach im Teilen-Menü <b>„In Dateien sichern“</b> antippen, <b>iCloud Drive</b> wählen und <b>„Sichern“</b> antippen.</p>
       <label class="btn btn-block btn-secondary file-btn">
         Sicherung wiederherstellen …
         <input type="file" id="restore-input" accept=".json,application/json">
       </label>
+      <p class="hint">Achtung: Beim Wiederherstellen wird die aktuelle Liste ersetzt.</p>
     </section>
+
+    <h2 class="section-head">Erinnern und markieren</h2>
+    <div class="group">
+      <label class="row"><span class="row-text">Kalender-Erinnerung<span class="row-sub">vor dem Ablaufdatum</span></span>
+        <select id="set-alarm" aria-label="Erinnern vor dem Ablaufdatum">${selectOptions(alarmValues, s.alarmDays, (v) => `${v} Tage`)}</select></label>
+      <label class="row"><span class="row-text">„Läuft bald ab“<span class="row-sub">vor dem Ablauf gelb markieren</span></span>
+        <select id="set-warn" aria-label="Gelb markieren, wenn ein Artikel abläuft innerhalb von">${selectOptions(warnValues, s.warnDays, (v) => `${v} Tage`)}</select></label>
+    </div>
+    <p class="section-note after-hero">Nach einer Änderung der Kalender-Erinnerung bitte die Erinnerungen im Bereich „Kalender“ neu übergeben.</p>
+
+    <h2 class="section-head">Farben in der Liste</h2>
+    <div class="group">
+      <div class="row">${icon('expired')}<span class="row-text">Abgelaufen</span></div>
+      <div class="row">${icon('soon')}<span class="row-text">Läuft heute oder bald ab</span></div>
+      <div class="row">${icon('ok')}<span class="row-text">Alles in Ordnung</span></div>
+    </div>
+
+    <h2 class="section-head">Checkliste</h2>
+    <div class="group">
+      <label class="row"><span class="row-text">Personen im Haushalt</span>
+        <select id="set-persons" aria-label="Personen im Haushalt">${selectOptions([1, 2, 3, 4, 5, 6], s.persons, (v) => String(v))}</select></label>
+    </div>
+
+    <h2 class="section-head">Barcode-Scanner</h2>
+    <div class="group">
+      <label class="row"><span class="row-text">Knopf <b>„Barcode scannen“</b> beim Hinzufügen anzeigen</span>
+        <input type="checkbox" class="check-box switch" id="set-scanner" ${s.scanner ? 'checked' : ''}></label>
+    </div>
+    <p class="section-note after-hero">Der Scanner sucht den Produktnamen. Dafür wird nur die Nummer des Strichcodes an die freie Datenbank
+      Open Food Facts geschickt. Das Ablaufdatum tragen Sie immer selbst ein.</p>
+
+    <h2 class="section-head">Hilfe</h2>
     <section class="card">
-      <h2>Farben in der Liste</h2>
-      <label class="field">
-        <span class="label">Orange markieren, wenn ein Artikel abläuft innerhalb von</span>
-        <select id="set-warn" aria-label="Orange markieren, wenn ein Artikel abläuft innerhalb von">${selectOptions(warnValues, s.warnDays, (v) => `${v} Tagen`)}</select>
-      </label>
-      <ul class="legend">
-        <li><span class="dot dot-expired"></span> Rot: abgelaufen</li>
-        <li><span class="dot dot-soon"></span> Orange: läuft heute oder bald ab</li>
-        <li><span class="dot dot-ok"></span> Grün: alles in Ordnung</li>
-      </ul>
-    </section>
-    <section class="card">
-      <h2>Kalender-Erinnerung</h2>
-      <label class="field">
-        <span class="label">Erinnern vor dem Ablaufdatum</span>
-        <select id="set-alarm" aria-label="Erinnern vor dem Ablaufdatum">${selectOptions(alarmValues, s.alarmDays, (v) => `${v} Tage vorher`)}</select>
-      </label>
-      <p class="hint">Zusätzlich gibt es immer eine Erinnerung am Ablauftag. Nach einer Änderung bitte die Erinnerungen
-      im Bereich „Kalender“ neu übergeben.</p>
-    </section>
-    <section class="card">
-      <h2>Checkliste</h2>
-      <label class="field">
-        <span class="label">Personen im Haushalt</span>
-        <select id="set-persons" aria-label="Personen im Haushalt">${selectOptions([1, 2, 3, 4, 5, 6], s.persons, (v) => `${v} ${plural(v, 'Person', 'Personen')}`)}</select>
-      </label>
-    </section>
-    <section class="card">
-      <h2>Barcode-Scanner</h2>
-      <label class="switch-row">
-        <input type="checkbox" class="check-box" id="set-scanner" ${s.scanner ? 'checked' : ''}>
-        <span>Knopf <b>„Barcode scannen“</b> beim Hinzufügen anzeigen</span>
-      </label>
-      <p class="hint">Der Scanner liest den Strichcode mit der Kamera und sucht den Produktnamen.
-      Dafür wird nur die Nummer des Strichcodes an die freie Datenbank Open Food Facts geschickt.
-      Ohne Internet muss der Name selbst eingetragen werden. Das Ablaufdatum tragen Sie immer selbst ein.</p>
-    </section>
-    <section class="card">
-      <h2>Hilfe</h2>
       <a class="btn btn-block btn-secondary" href="anleitung.html">Anleitung anzeigen</a>
-      <p class="hint">Alle Daten bleiben auf diesem iPhone. Die App funktioniert auch ohne Internet.</p>
-      <p class="hint">Version ${APP_VERSION}</p>
-    </section>`;
+    </section>
+    <p class="section-note after-hero">Alle Daten bleiben auf diesem iPhone. Die App funktioniert auch ohne Internet. Version ${APP_VERSION}</p>`;
 }
 
 async function makeBackup() {
