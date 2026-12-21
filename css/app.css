@@ -263,6 +263,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); outlin
 .item-name { font-size: 17px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
 .item-status { font-weight: 500; }
 .item-date { font-weight: 400; white-space: nowrap; }
+.days-left {
+  display: inline-block; margin: 6px 0 4px; padding: 3px 12px; border-radius: 999px;
+  font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--deep); background: var(--moss);
+}
+.status-soon .days-left { background: var(--amber); }
+.status-expired .days-left { background: var(--rosy); }
 .item-meta, .item-note { font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
 .status-ok .item-status { color: var(--green); }
 .status-soon .item-status { color: var(--orange); }

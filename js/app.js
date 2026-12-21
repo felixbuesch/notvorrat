@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -242,11 +242,14 @@ function itemCard(it) {
   if (it.location) meta.push(esc(it.location));
   // Bei „ok“ steht das Datum schon im Statustext
   const date = status === 'expired' || status === 'soon' ? ` <span class="item-date">(${formatDate(it.expiry)})</span>` : '';
+  // Einfacher Countdown; abgelaufen = 0, ohne Datum gar nicht
+  const left = status === 'none' ? '' : `<span class="days-left">Days left: ${Math.max(0, daysBetween(today(), it.expiry))}</span>`;
   return `<li class="item status-${status}">
     ${icon(status)}
     <div class="item-body">
       <h3 class="item-name">${esc(it.name)}</h3>
       <p class="item-status">${esc(statusText(it.expiry, state.settings.warnDays, today()))}${date}</p>
+      ${left}
       <p class="item-meta">${meta.join(' · ')}</p>
       ${it.note ? `<p class="item-note">${esc(it.note)}</p>` : ''}
       <div class="text-actions">

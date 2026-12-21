@@ -1,6 +1,6 @@
 // Service Worker – macht die App vollständig offline nutzbar.
 // Bei jeder Änderung an den App-Dateien VERSION erhöhen, damit das iPhone die neue Fassung lädt.
-const VERSION = 'v1.2.0';
+const VERSION = 'v1.3.0';
 const CACHE = `notvorrat-${VERSION}`;
 const EXPORT_CACHE = 'notvorrat-export'; // vorbereitete Kalenderdateien (siehe js/calendar-delivery.js)
 

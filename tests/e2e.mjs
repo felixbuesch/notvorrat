@@ -143,6 +143,11 @@ try {
       assert.ok((await c.getAttribute('class')).includes(cls), `${name}: ${cls}`);
       assert.ok((await c.locator('.item-status').innerText()).startsWith(text), `${name}: ${text}`);
     }
+    // Countdown: Tage bis zum Ablauf, abgelaufen = 0, ohne Datum keine Anzeige
+    for (const [name, left] of [['Thunfisch', '0'], ['H-Milch', '0'], ['Zwieback', '1'], ['Mineralwasser', '30'], ['Reis', '31']]) {
+      assert.equal(await cardFor(page, name).locator('.days-left').innerText(), `Days left: ${left}`);
+    }
+    assert.equal(await cardFor(page, 'Kerzen').locator('.days-left').count(), 0);
     const summary = await page.locator('.summary').innerText();
     assert.match(summary, /1 Artikel ist abgelaufen/);
     assert.match(summary, /3 Artikel laufen bald ab/);
