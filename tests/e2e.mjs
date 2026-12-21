@@ -455,7 +455,7 @@ try {
         const tiny = [...document.querySelectorAll('main p, main li, main label')]
           // Fließtext 17 px (iOS-Standard), Hinweise und Nebentexte mindestens 15 px
           .filter((el) => el.offsetParent !== null
-            && parseFloat(getComputedStyle(el).fontSize) < (el.matches('.hint, .source, .check-qty') ? 15 : 17))
+            && parseFloat(getComputedStyle(el).fontSize) < (el.matches('.hint, .source, .check-qty, .item-meta, .item-note, .todo-sub') ? 15 : 17))
           .map((el) => el.innerText.slice(0, 30));
         const cut = [...document.querySelectorAll('.tabbar span')]
           .filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.innerText);

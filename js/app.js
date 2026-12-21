@@ -145,6 +145,7 @@ function showView(view, { scroll = true } = {}) {
     b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false');
   }
   $('#title').textContent = VIEW_TITLES[view];
+  $('#title-small').textContent = VIEW_TITLES[view];
   render();
   if (scroll) window.scrollTo(0, 0);
 }
@@ -158,94 +159,130 @@ function render() {
 
 // ---------- Ansicht: Vorrat ----------
 
+// Eigene, schlichte Liniensymbole
+const ICONS = {
+  expired: '<path d="M12 7v6M12 16.6v.1"/>',
+  soon: '<path d="M12 7v5.2l3.2 2"/>',
+  ok: '<path d="M7.8 12.4l2.9 2.9 5.6-6.2"/>',
+  none: '<path d="M8 12h8"/>',
+  calendar: '<path d="M6 7.5h12v10.5H6zM6 11h12M9 5.8v3M15 5.8v3"/>',
+  backup: '<path d="M12 15.5V6.5M8.8 9.5L12 6.3l3.2 3.2M7 13.5v4h10v-4"/>',
+};
+function icon(name, cls = '') {
+  return `<svg class="badge ${cls || `badge-${name}`}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+}
+
 function summaryCard() {
   const { expired, soon } = counts();
   const w = state.settings.warnDays;
   if (state.items.length === 0) {
-    return `<section class="card card-info summary" aria-live="polite">
-      <h2>Willkommen!</h2>
-      <p>Hier behalten Sie Ihren Notvorrat im Blick. Tippen Sie auf <b>„Artikel hinzufügen“</b>,
-      um den ersten Artikel einzutragen – oder schauen Sie in die <b>Checkliste</b>.</p>
+    return `<section class="hero hero-ok summary" aria-live="polite">
+      <p class="hero-title">Willkommen!</p>
+      <p>Tippen Sie auf <b>„Artikel hinzufügen“</b> und tragen Sie den ersten Artikel ein.
+      Anregungen finden Sie in der <b>Checkliste</b>.</p>
     </section>`;
   }
   if (expired === 0 && soon === 0) {
-    return `<section class="card card-ok summary" aria-live="polite">
-      <p class="summary-big">✓ Alles in Ordnung</p>
+    return `<section class="hero hero-ok summary" aria-live="polite">
+      <p class="hero-title">Alles in Ordnung</p>
       <p>In den nächsten ${w} Tagen läuft nichts ab.</p>
     </section>`;
   }
-  const cls = expired > 0 ? 'card-expired' : 'card-soon';
   const lines = [];
-  if (expired > 0) lines.push(`<p class="summary-big"><span aria-hidden="true">⚠</span> ${expired} ${plural(expired, 'Artikel ist', 'Artikel sind')} abgelaufen</p>`);
-  if (soon > 0) lines.push(`<p class="summary-big summary-soon">${soon} ${plural(soon, 'Artikel läuft', 'Artikel laufen')} bald ab</p><p>(heute oder in den nächsten ${w} Tagen)</p>`);
-  return `<section class="card ${cls} summary" aria-live="polite">
+  if (expired > 0) lines.push(`<p class="hero-title">${expired} ${plural(expired, 'Artikel ist', 'Artikel sind')} abgelaufen</p>`);
+  if (soon > 0) {
+    lines.push(`<p class="${expired > 0 ? 'hero-second' : 'hero-title'}">${soon} ${plural(soon, 'Artikel läuft', 'Artikel laufen')} bald ab</p>`);
+    if (expired === 0) lines.push(`<p>Heute oder in den nächsten ${w} Tagen.</p>`);
+  }
+  return `<section class="hero ${expired > 0 ? 'hero-expired' : 'hero-soon'} summary" aria-live="polite">
     ${lines.join('')}
-    <button class="btn btn-block btn-light" data-action="show-attention">Diese Artikel anzeigen</button>
+    ${state.onlyAttention ? '' : '<button class="btn btn-hero" data-action="show-attention">Diese Artikel anzeigen</button>'}
   </section>`;
 }
 
-function backupReminderCard() {
+function backupReminder() {
   if (state.items.length === 0) return '';
   if (state.backupSnoozeUntil && state.backupSnoozeUntil > today()) return '';
-  let text;
-  if (!state.lastBackupAt) {
-    text = 'Sie haben noch keine Sicherung gemacht. Eine Sicherung schützt Ihre Liste, falls das Handy verloren geht.';
-  } else {
+  let title = 'Noch keine Sicherung';
+  let text = 'Schützt Ihre Liste, falls das Handy verloren geht.';
+  if (state.lastBackupAt) {
     const days = daysBetween(state.lastBackupAt.slice(0, 10), today());
     if (days <= BACKUP_REMIND_DAYS) return '';
-    text = `Ihre letzte Sicherung ist ${days} Tage her. Zeit für eine neue?`;
+    title = 'Zeit für eine Sicherung';
+    text = `Ihre letzte Sicherung ist ${days} Tage her.`;
   }
-  return `<section class="card card-info">
-    <h2>Kleine Erinnerung: Sicherung</h2>
-    <p>${text}</p>
-    <div class="btn-row">
-      <button class="btn btn-primary" data-action="backup">Jetzt sichern</button>
-      <button class="btn btn-secondary" data-action="snooze-backup">Später</button>
-    </div>
-  </section>`;
+  return `<li class="todo">${icon('backup', 'badge-tint')}
+    <div class="todo-text"><p class="todo-title">${title}</p><p class="todo-sub">${text}</p>
+      <div class="text-actions">
+        <button class="btn-text" data-action="backup">Jetzt sichern</button>
+        <button class="btn-text btn-text-muted" data-action="snooze-backup">Später</button>
+      </div></div></li>`;
 }
 
-function calendarReminderCard() {
+function calendarReminder() {
   const n = itemsNeedingExport(state.items, state.settings.alarmDays, today()).length;
   if (n === 0) return '';
-  return `<section class="card card-info">
-    <p><b>${n} ${plural(n, 'Artikel ist', 'Artikel sind')} noch nicht im Kalender.</b>
-    Damit Sie rechtzeitig erinnert werden:</p>
-    <button class="btn btn-block btn-primary" data-action="goto-kalender">Erinnerungen in den Kalender</button>
-  </section>`;
+  return `<li class="todo">${icon('calendar', 'badge-tint')}
+    <div class="todo-text"><p class="todo-title">${n} ${plural(n, 'Artikel ist', 'Artikel sind')} noch nicht im Kalender</p>
+      <p class="todo-sub">Damit Ihr iPhone Sie rechtzeitig erinnert.</p>
+      <div class="text-actions">
+        <button class="btn-text" data-action="goto-kalender">Erinnerungen in den Kalender</button>
+      </div></div></li>`;
+}
+
+function todoSection() {
+  const rows = calendarReminder() + backupReminder();
+  return rows ? `<h2 class="section-head">Zu erledigen</h2><ul class="group">${rows}</ul>` : '';
 }
 
 function itemCard(it) {
   const { status } = itemStatus(it);
   const meta = [`${fmtQty(it.quantity)} ${esc(it.unit)}`, esc(it.category)];
-  if (it.location) meta.push(`Lagerort: ${esc(it.location)}`);
-  const dateLine = isValidIsoDate(it.expiry)
-    ? `<p class="item-date">Haltbar bis <b>${formatDate(it.expiry)}</b></p>` : '';
+  if (it.location) meta.push(esc(it.location));
+  // Bei „ok“ steht das Datum schon im Statustext
+  const date = status === 'expired' || status === 'soon' ? ` · <span class="item-date">${formatDate(it.expiry)}</span>` : '';
   return `<li class="item status-${status}">
-    <p class="item-status"><span class="dot" aria-hidden="true"></span>${esc(statusText(it.expiry, state.settings.warnDays, today()))}</p>
-    <h3 class="item-name">${esc(it.name)}</h3>
-    <p class="item-meta">${meta.join(' · ')}</p>
-    ${dateLine}
-    ${it.note ? `<p class="item-note">${esc(it.note)}</p>` : ''}
-    <div class="btn-row">
-      <button class="btn btn-secondary" data-action="consume" data-id="${esc(it.id)}">Verbraucht …</button>
-      <button class="btn btn-secondary" data-action="edit" data-id="${esc(it.id)}">Bearbeiten</button>
+    ${icon(status)}
+    <div class="item-body">
+      <h3 class="item-name">${esc(it.name)}</h3>
+      <p class="item-status">${esc(statusText(it.expiry, state.settings.warnDays, today()))}${date}</p>
+      <p class="item-meta">${meta.join(' · ')}</p>
+      ${it.note ? `<p class="item-note">${esc(it.note)}</p>` : ''}
+      <div class="text-actions">
+        <button class="btn-text" data-action="consume" data-id="${esc(it.id)}">Verbraucht …</button>
+        <button class="btn-text" data-action="edit" data-id="${esc(it.id)}">Bearbeiten</button>
+      </div>
     </div>
   </li>`;
+}
+
+const STATUS_HEADS = { expired: 'Abgelaufen', soon: 'Läuft bald ab', ok: 'Haltbar', none: 'Ohne Ablaufdatum' };
+
+/** Abschnitte wie in einer iOS-Liste: nach Status, nach Kategorie oder alles zusammen. */
+function sections(list) {
+  if (state.sort === 'name') return [['Alle Artikel', list]];
+  const out = [];
+  for (const it of list) {
+    const head = state.sort === 'category' ? it.category : STATUS_HEADS[itemStatus(it).status];
+    if (!out.length || out[out.length - 1][0] !== head) out.push([head, []]);
+    out[out.length - 1][1].push(it);
+  }
+  return out;
 }
 
 function listAreaHtml() {
   const list = visibleItems();
   if (state.items.length === 0) return '';
   const filterActive = state.onlyAttention
-    ? `<div class="filter-chip"><span>Es werden nur abgelaufene und bald ablaufende Artikel gezeigt.</span>
-       <button class="btn btn-secondary" data-action="reset-filter">Alle zeigen</button></div>` : '';
-  const count = `<p class="count" aria-live="polite">${list.length} von ${state.items.length} ${plural(state.items.length, 'Artikel', 'Artikeln')}</p>`;
+    ? `<div class="filter-note"><span>Nur abgelaufene und bald ablaufende</span>
+       <button class="btn-text" data-action="reset-filter">Alle zeigen</button></div>` : '';
   if (list.length === 0) {
-    return `${filterActive}${count}<p class="empty">Keine passenden Artikel gefunden.</p>
+    return `${filterActive}<p class="empty">Keine passenden Artikel gefunden.</p>
       <button class="btn btn-block btn-secondary" data-action="reset-filter">Alle Artikel zeigen</button>`;
   }
-  return `${filterActive}${count}<ul class="items" aria-label="Artikel">${list.map(itemCard).join('')}</ul>`;
+  return filterActive + sections(list).map(([head, its]) => `
+    <h2 class="section-head">${esc(head)} <span class="section-count">${its.length}</span></h2>
+    <ul class="group items" aria-label="${esc(head)}">${its.map(itemCard).join('')}</ul>`).join('');
 }
 
 /** Nur die Liste neu zeichnen – das Suchfeld bleibt bestehen (Tastatur bleibt offen). */
@@ -257,29 +294,23 @@ function renderList() {
 function renderVorrat() {
   const catOptions = ['<option value="">Alle Kategorien</option>',
     ...CATEGORIES.map((c) => `<option ${c === state.category ? 'selected' : ''}>${esc(c)}</option>`)].join('');
-  const sortOptions = [['expiry', 'Ablaufdatum'], ['name', 'Name'], ['category', 'Kategorie']]
+  const sortOptions = [['expiry', 'Nach Datum'], ['name', 'Nach Name'], ['category', 'Nach Kategorie']]
     .map(([v, l]) => `<option value="${v}" ${v === state.sort ? 'selected' : ''}>${l}</option>`).join('');
 
   $('#view-vorrat').innerHTML = `
     ${summaryCard()}
-    ${backupReminderCard()}
-    ${calendarReminderCard()}
-    <button class="btn btn-block btn-primary btn-large" data-action="add"><span aria-hidden="true">＋</span> Artikel hinzufügen</button>
+    <button class="btn btn-block btn-primary btn-large add-btn" data-action="add">
+      <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Artikel hinzufügen</button>
+    ${todoSection()}
     ${state.items.length ? `
     <div class="controls">
-      <label class="field">
-        <span class="label">Suchen</span>
-        <input type="search" id="search" value="${esc(state.search)}" placeholder="z. B. Wasser" autocomplete="off" enterkeyhint="search">
-      </label>
-      <div class="field-row">
-        <label class="field">
-          <span class="label">Kategorie</span>
-          <select id="filter-category" aria-label="Kategorie">${catOptions}</select>
-        </label>
-        <label class="field">
-          <span class="label">Sortieren nach</span>
-          <select id="sort" aria-label="Sortieren nach">${sortOptions}</select>
-        </label>
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+        <input type="search" id="search" aria-label="Suchen" value="${esc(state.search)}" placeholder="Suchen" autocomplete="off" enterkeyhint="search">
+      </div>
+      <div class="menus">
+        <select id="filter-category" class="menu" aria-label="Kategorie">${catOptions}</select>
+        <select id="sort" class="menu" aria-label="Sortieren nach">${sortOptions}</select>
       </div>
     </div>` : ''}
     <div id="list-area">${listAreaHtml()}</div>
@@ -877,6 +908,11 @@ async function restoreBackup(file) {
 // ---------- Ereignisse ----------
 
 function bindEvents() {
+  // Großer Titel scrollt weg, danach erscheint der kleine Titel in der Leiste (wie in iOS)
+  const onScroll = () => document.body.classList.toggle('scrolled', window.scrollY > 44);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
   document.querySelector('.tabbar').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-view]');
     if (b) showView(b.dataset.view);
