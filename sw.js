@@ -12,6 +12,7 @@ const ASSETS = [
   './manifest.webmanifest',
   './css/app.css',
   './js/app.js',
+  './js/theme.js',
   './js/db.js',
   './js/dates.js',
   './js/ics.js',

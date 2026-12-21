@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#0a3323" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#04140d" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0a3323">
+  <script src="js/theme.js"></script>
   <title>Notvorrat – Anleitung</title>
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <style>
     :root { --ground:#0a3323; --on:#f7f4d5; --on2:#b9c7a0; --card:#f7f4d5; --text:#0a2a1e; --muted:#505d49; --key:#e3e1b8; --field:#fffef2; --border:#cfcc9f; --num:#0a3323; --num-text:#f7f4d5; }
-    @media (prefers-color-scheme: dark) { :root { --ground:#04140d; --card:#0d2e21; --text:#f7f4d5; --muted:#b9c7a0; --key:#1f4d3a; --field:#0a2419; --border:#2b5a45; --num:#839958; --num-text:#06201a; } }
+    @media screen { :root[data-theme="dark"] { --ground:#04140d; --card:#0d2e21; --text:#f7f4d5; --muted:#b9c7a0; --key:#1f4d3a; --field:#0a2419; --border:#2b5a45; --num:#839958; --num-text:#06201a; } }
     * { box-sizing: border-box; }
     body { margin:0; background:var(--ground); color:var(--on); font:19px/1.5 -apple-system, BlinkMacSystemFont, system-ui, Helvetica, Arial, sans-serif;
       padding: calc(env(safe-area-inset-top) + 20px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 32px) calc(env(safe-area-inset-left) + 16px); }

@@ -582,10 +582,23 @@ try {
     }
   });
 
-  await step('Screenshots im Dark Mode', async () => {
+  await step('Darstellung: standardmäßig hell, Dunkel wählbar und dauerhaft', async () => {
     await ctx.close();
     ({ ctx, page } = await launch('dark'));
     await openApp(page);
+    // Trotz dunkel eingestelltem iPhone startet die App hell; Dunkel ist wählbar und bleibt gespeichert.
+    const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+    assert.equal(await theme(), 'light');
+    await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
+    await page.getByLabel('Hell oder dunkel').selectOption('auto');
+    assert.equal(await theme(), 'dark');
+    await page.getByLabel('Hell oder dunkel').selectOption('light');
+    assert.equal(await theme(), 'light');
+    await page.getByLabel('Hell oder dunkel').selectOption('dark');
+    assert.equal(await theme(), 'dark');
+    await page.reload();
+    await page.waitForSelector('html[data-ready="1"]');
+    assert.equal(await theme(), 'dark');
     await shot(page, '08-dark-liste.png');
     await cardFor(page, 'Mineralwasser').getByRole('button', { name: 'Bearbeiten' }).click();
     await shot(page, '09-dark-bearbeiten.png');

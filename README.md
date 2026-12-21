@@ -7,7 +7,7 @@ kommt eine Erinnerung über den iPhone-Kalender.
 - **Kein App Store, kein Konto, kein Server.** Alle Daten bleiben auf dem iPhone (IndexedDB).
 - **Funktioniert komplett offline.** Ein Service Worker hält alle Dateien vor, die App startet also auch beim Blackout.
 - **Für ältere Nutzerinnen gemacht:** normale iOS-Schriftgröße (Fließtext 17 px), Touch-Flächen ab 44 px, klare Beschriftungen,
-  hoher Kontrast, Dark Mode, Safe Areas (Notch und Home-Indikator).
+  hoher Kontrast, standardmäßig hell (Dunkelmodus in den Einstellungen wählbar), Safe Areas (Notch und Home-Indikator).
 - **Reines HTML, CSS und JavaScript (ES-Module) ohne Build-Schritt** und ohne externe CDNs.
 
 | Liste | Kalender-Übergabe | Checkliste | Dark Mode |
@@ -276,6 +276,7 @@ kalender.html           Übergabeseite für Safari (Termine → Kalender)
 anleitung.html          Anleitung für die Nutzerin, druckbar (A4)
 manifest.webmanifest    Name, Icons, display: standalone
 sw.js                   Service Worker: Offline-Cache + Auslieferung der .ics-Datei
+js/theme.js             Hell (Standard), Dunkel oder wie iPhone
 css/app.css             Gestaltung inkl. Dark Mode und Safe Areas
 js/app.js               Oberfläche und Abläufe
 js/db.js                IndexedDB-Wrapper (items, meta)

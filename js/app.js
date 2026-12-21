@@ -17,7 +17,7 @@ export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggeri
 export const UNITS = ['Stück', 'Liter', 'kg', 'Packungen'];
 
 // scanner: optionaler Barcode-Scanner (abschaltbar in den Einstellungen, ausbaubar – siehe README)
-const DEFAULT_SETTINGS = { warnDays: 30, alarmDays: 14, persons: 1, scanner: true };
+const DEFAULT_SETTINGS = { warnDays: 30, alarmDays: 14, persons: 1, scanner: true, theme: 'light' };
 const BACKUP_REMIND_DAYS = 60;
 
 const state = {
@@ -112,6 +112,7 @@ function toast(msg) {
 async function load() {
   state.items = await db.getAllItems();
   state.settings = { ...DEFAULT_SETTINGS, ...(await db.getMeta('settings', {})) };
+  window.setNotvorratTheme(state.settings.theme);
   state.lastBackupAt = await db.getMeta('lastBackupAt', null);
   state.backupSnoozeUntil = await db.getMeta('backupSnoozeUntil', null);
   state.checklist = new Set(await db.getMeta('checklist', []));
@@ -794,6 +795,13 @@ function renderEinstellungen() {
       <div class="row">${icon('ok')}<span class="row-text">Alles in Ordnung</span></div>
     </div>
 
+    <h2 class="section-head">Darstellung</h2>
+    <div class="group">
+      <label class="row"><span class="row-text">Hell oder dunkel</span>
+        <select id="set-theme" aria-label="Hell oder dunkel">${[['light', 'Hell'], ['dark', 'Dunkel'], ['auto', 'Wie iPhone']]
+          .map(([v, l]) => `<option value="${v}" ${v === s.theme ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    </div>
+
     <h2 class="section-head">Checkliste</h2>
     <div class="group">
       <label class="row"><span class="row-text">Personen im Haushalt</span>
@@ -861,6 +869,7 @@ export function parseBackup(text) {
     alarmDays: Number.isInteger(s.alarmDays) && s.alarmDays > 0 ? s.alarmDays : DEFAULT_SETTINGS.alarmDays,
     persons: Number.isInteger(s.persons) && s.persons > 0 ? s.persons : DEFAULT_SETTINGS.persons,
     scanner: typeof s.scanner === 'boolean' ? s.scanner : DEFAULT_SETTINGS.scanner,
+    theme: ['light', 'dark', 'auto'].includes(s.theme) ? s.theme : DEFAULT_SETTINGS.theme,
   };
   const checklist = Array.isArray(data.checklist) ? data.checklist.filter((k) => typeof k === 'string') : [];
   return { items, settings, checklist, exportedAt: data.exportedAt };
@@ -954,11 +963,12 @@ function bindEvents() {
     if (t.id === 'sort') { state.sort = t.value; renderList(); }
     if (t.id === 'set-warn') { state.settings.warnDays = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
     if (t.id === 'set-alarm') { state.settings.alarmDays = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
-    if (t.classList.contains('check-box')) {
+    if (t.classList.contains('check-box') && t.dataset.key) {
       await setChecked(t.dataset.key, t.checked);
       renderCheckliste();
     }
     if (t.id === 'set-scanner') { state.settings.scanner = t.checked; await saveSettings(); toast(t.checked ? 'Scanner eingeschaltet.' : 'Scanner ausgeschaltet.'); }
+    if (t.id === 'set-theme') { state.settings.theme = t.value; await saveSettings(); window.setNotvorratTheme(t.value); }
     if (t.id === 'set-persons') { state.settings.persons = Number(t.value); await saveSettings(); toast('Gespeichert.'); }
     if (t.id === 'restore-input' && t.files && t.files[0]) {
       const f = t.files[0];
