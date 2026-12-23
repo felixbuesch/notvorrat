@@ -154,8 +154,8 @@ main {
 .section-note { color: var(--muted); font-size: 15px; margin: -6px 4px 10px; }
 .section-count { color: var(--muted); font-weight: 400; margin-left: 4px; }
 .group { list-style: none; margin: 0 0 16px; padding: 0; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
-.item, .todo { display: flex; gap: 12px; padding: 14px 16px 0; position: relative; }
-.item + .item::before, .todo + .todo::before {
+.item { display: flex; gap: 12px; padding: 14px 16px 0; position: relative; }
+.item + .item::before {
   content: ""; position: absolute; top: 0; left: 58px; right: 0; height: 0.5px; background: var(--border);
 }
 .badge { flex: none; width: 30px; height: 30px; border-radius: 50%; fill: none; stroke: var(--deep); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
@@ -163,18 +163,14 @@ main {
 .badge-soon { background: var(--amber); }
 .badge-ok { background: var(--moss); }
 .badge-none { background: var(--secondary-bg); stroke: var(--muted); }
-.badge-tint { background: var(--secondary-bg); stroke: var(--text); stroke-width: 1.7; }
-.todo-text, .item-body { flex: 1 1 auto; min-width: 0; }
-.todo-text p, .item-body p { margin: 0; }
-.todo-title { font-weight: 600; }
-.todo-sub { font-size: 15px; color: var(--muted); }
+.item-body { flex: 1 1 auto; min-width: 0; }
+.item-body p { margin: 0; }
 .text-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 14px; }
 .btn-text {
   font: inherit; font-weight: 600; color: var(--primary); background: none; border: 0; border-radius: 999px;
   min-height: 44px; padding: 0 4px; cursor: pointer; touch-action: manipulation;
 }
 .text-actions .btn-text { background: var(--secondary-bg); color: var(--text); font-size: 16px; padding: 0 16px; }
-.text-actions .btn-text-muted { background: none; color: var(--muted); }
 .btn-text:active { opacity: 0.5; }
 
 /* ---------- Knöpfe ---------- */

@@ -47,7 +47,7 @@ Bildschirmfotos vom iPhone (Seitentaste und Lauter-Taste gleichzeitig drücken).
 | 4 | Große Hinweiskarte „X abgelaufen, Y laufen bald ab“ mit Knopf „Diese Artikel anzeigen“ | `summaryCard()` |
 | 5 | Suche (Name, Lagerort, Notiz) und Filter nach Kategorie | nur die Liste wird neu gezeichnet, die Tastatur bleibt offen |
 | 6 | Kalender-Erinnerungen als `.ics` mit stabiler UID; nur neue oder geänderte Artikel | `js/ics.js`, `js/calendar-delivery.js`, `kalender.html` |
-| 7 | Sicherung und Wiederherstellung als JSON, Erinnerung nach mehr als 60 Tagen | `makeBackup()`, `parseBackup()` |
+| 7 | Sicherung und Wiederherstellung als JSON | `makeBackup()`, `parseBackup()` |
 | 8 | BBK-Checkliste für 10 Tage zum Abhaken (mit Fortschritt), nach Personenzahl skaliert; „Eintragen“ übernimmt einen Eintrag in den Vorrat und hakt ihn ab | `js/bbk.js`, `renderCheckliste()` |
 | 9 | Optional: Barcode scannen (Kamera, Foto oder Nummer) → Name und Kategorie aus Open Food Facts; in den Einstellungen abschaltbar | `js/scanner.js`, `js/product-lookup.js` |
 
@@ -130,8 +130,7 @@ Termin einfach löschen.“
   Beispiel „In Dateien sichern“ → iCloud Drive. Ohne Web Share API wird die Datei heruntergeladen.
 - „Sicherung wiederherstellen“ prüft die Datei (`app: "notvorrat"`), bereinigt jeden Artikel, zeigt Datum und Anzahl
   und **ersetzt** nach Rückfrage die Liste (in einer einzigen IndexedDB-Transaktion).
-- Ist noch keine Sicherung gemacht oder liegt die letzte mehr als 60 Tage zurück, erscheint eine sanfte Karte
-  („Jetzt sichern“ / „Später“; „Später“ blendet sie 7 Tage aus).
+- Wann die letzte Sicherung gemacht wurde, steht in den Einstellungen. Eine Erinnerung daran gibt es nicht.
 - Format:
   ```json
   { "app": "notvorrat", "format": 1, "exportedAt": "2026-12-13T10:00:00.000Z",
@@ -258,7 +257,7 @@ Die Python-Prüfung braucht `pip install icalendar`.
   Anlegen eines Artikels), **`.ics`-Export über die Service-Worker-Adresse** (Dateityp `text/calendar` und Inhalt geprüft),
   keine Dubletten nach „Ja, hat geklappt“, gleiche UID mit SEQUENCE 1 bei Änderung, Übergabeseite `kalender.html`,
   Standalone-Verhalten (`target=_blank`), Sicherung und Wiederherstellung (auch mit ungültiger Datei),
-  Backup-Erinnerung nach 61 Tagen, Warnschwelle, Checkliste (Abhaken, Neuladen, automatisches Abhaken, Sicherung, Zurücksetzen), Layoutregeln (kein horizontales Scrollen,
+  Alter der Sicherung, Warnschwelle, Checkliste (Abhaken, Neuladen, automatisches Abhaken, Sicherung, Zurücksetzen), Layoutregeln (kein horizontales Scrollen,
   Barcode-Scanner (Foto, Eintippen mit Prüfziffer, „schon im Vorrat“ ohne Netzanfrage, unbekanntes Produkt, Abschalten, Live-Kamera mit simuliertem Kamerabild; Open Food Facts wird dabei simuliert), Touch-Flächen ≥ 44 px, Fließtext ≥ 17 px und Nebentexte ≥ 15 px, keine abgeschnittenen Tab-Beschriftungen), Screenshots hell und dunkel.
 - *Python `icalendar`:* zweite, unabhängige Prüfung der exportierten Dateien (CRLF, ≤ 75 Oktette, Pflichtfelder,
   ganztägig, eindeutige UIDs, zwei Alarme).

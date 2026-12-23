@@ -294,14 +294,16 @@ try {
     await page.getByRole('button', { name: 'Weniger' }).click();
     await page.getByRole('button', { name: 'Speichern' }).click();
     await page.waitForSelector('#sheet', { state: 'hidden' });
-    assert.equal(await page.getByText('noch nicht im Kalender').count(), 0);
+    await page.locator('.tabbar').getByRole('button', { name: 'Kalender' }).click();
+    await page.getByText('Alle Erinnerungen sind im Kalender').waitFor();
+    await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
     // Datum ändern -> genau 1 Artikel offen, gleiche UID, SEQUENCE:1
     await cardFor(page, 'Reis').getByRole('button', { name: 'Bearbeiten' }).click();
     await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 200));
     await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
     await page.waitForSelector('#sheet', { state: 'hidden' });
-    await page.getByText('1 Artikel ist noch nicht im Kalender').waitFor();
-    await page.getByRole('button', { name: 'Erinnerungen in den Kalender' }).click();
+    await page.locator('.tabbar').getByRole('button', { name: 'Kalender' }).click();
+    await page.getByText('1 Artikel ist neu oder geändert').waitFor();
     await page.getByRole('button', { name: 'Neue Erinnerungen zum Kalender hinzufügen' }).click();
     const href = await page.getByRole('link', { name: 'Zum Kalender' }).getAttribute('href');
     const body = await page.evaluate(async (u) => (await fetch(u)).text(), href);
@@ -385,16 +387,17 @@ try {
     assert.equal(await page.locator('li.item').count(), 6);
   });
 
-  await step('Backup-Erinnerung erscheint nach > 60 Tagen', async () => {
+  await step('Vorrat ohne Hinweisfeld, Alter der Sicherung steht in den Einstellungen', async () => {
     await page.evaluate(async () => {
       const db = await import('./js/db.js');
       await db.setMeta('lastBackupAt', new Date(Date.now() - 61 * 86400000).toISOString());
     });
     await page.reload();
     await page.waitForSelector('html[data-ready="1"]');
-    await page.getByText('Ihre letzte Sicherung ist 61 Tage her').waitFor();
-    await page.getByRole('button', { name: 'Später' }).click();
-    await page.getByText('Ihre letzte Sicherung ist').waitFor({ state: 'detached' });
+    assert.equal(await page.getByText('Zu erledigen').count(), 0);
+    assert.equal(await page.locator('#view-vorrat').getByText('Sicherung').count(), 0);
+    await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
+    await page.getByText('vor 61 Tagen').waitFor();
   });
 
   await step('Einstellung Warnschwelle (7 Tage) ändert die Farben', async () => {
@@ -462,7 +465,7 @@ try {
         const tiny = [...document.querySelectorAll('main p, main li, main label')]
           // Fließtext 17 px (iOS-Standard), Hinweise und Nebentexte mindestens 15 px
           .filter((el) => el.offsetParent !== null
-            && parseFloat(getComputedStyle(el).fontSize) < (el.matches('.hint, .source, .check-qty, .item-meta, .item-note, .todo-sub, .section-note') ? 15 : 17))
+            && parseFloat(getComputedStyle(el).fontSize) < (el.matches('.hint, .source, .check-qty, .item-meta, .item-note, .section-note') ? 15 : 17))
           .map((el) => el.innerText.slice(0, 30));
         const cut = [...document.querySelectorAll('.tabbar span')]
           .filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.innerText);

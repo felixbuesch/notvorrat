@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.3.1';
+export const APP_VERSION = '1.4.0';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -18,13 +18,11 @@ export const UNITS = ['Stück', 'Liter', 'kg', 'Packungen'];
 
 // scanner: optionaler Barcode-Scanner (abschaltbar in den Einstellungen, ausbaubar – siehe README)
 const DEFAULT_SETTINGS = { warnDays: 30, alarmDays: 14, persons: 1, scanner: true, theme: 'light' };
-const BACKUP_REMIND_DAYS = 60;
 
 const state = {
   items: [],
   settings: { ...DEFAULT_SETTINGS },
   lastBackupAt: null,       // ISO-Zeitstempel
-  backupSnoozeUntil: null,  // YYYY-MM-DD
   checklist: new Set(),     // abgehakte Einträge der BBK-Checkliste (Schlüssel)
   view: 'vorrat',
   search: '',
@@ -114,7 +112,6 @@ async function load() {
   state.settings = { ...DEFAULT_SETTINGS, ...(await db.getMeta('settings', {})) };
   window.setNotvorratTheme(state.settings.theme);
   state.lastBackupAt = await db.getMeta('lastBackupAt', null);
-  state.backupSnoozeUntil = await db.getMeta('backupSnoozeUntil', null);
   state.checklist = new Set(await db.getMeta('checklist', []));
 }
 
@@ -166,8 +163,6 @@ const ICONS = {
   soon: '<path d="M12 7v5.2l3.2 2"/>',
   ok: '<path d="M7.8 12.4l2.9 2.9 5.6-6.2"/>',
   none: '<path d="M8 12h8"/>',
-  calendar: '<path d="M6 7.5h12v10.5H6zM6 11h12M9 5.8v3M15 5.8v3"/>',
-  backup: '<path d="M12 15.5V6.5M8.8 9.5L12 6.3l3.2 3.2M7 13.5v4h10v-4"/>',
 };
 function icon(name, cls = '') {
   return `<svg class="badge ${cls || `badge-${name}`}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -187,41 +182,6 @@ function summaryCard() {
     ${lines.join('')}
     ${state.onlyAttention ? '' : '<button class="btn btn-hero" data-action="show-attention">Diese Artikel anzeigen</button>'}
   </section>`;
-}
-
-function backupReminder() {
-  if (state.items.length === 0) return '';
-  if (state.backupSnoozeUntil && state.backupSnoozeUntil > today()) return '';
-  let title = 'Noch keine Sicherung';
-  let text = 'Schützt Ihre Liste, falls das Handy verloren geht.';
-  if (state.lastBackupAt) {
-    const days = daysBetween(state.lastBackupAt.slice(0, 10), today());
-    if (days <= BACKUP_REMIND_DAYS) return '';
-    title = 'Zeit für eine Sicherung';
-    text = `Ihre letzte Sicherung ist ${days} Tage her.`;
-  }
-  return `<li class="todo">${icon('backup', 'badge-tint')}
-    <div class="todo-text"><p class="todo-title">${title}</p><p class="todo-sub">${text}</p>
-      <div class="text-actions">
-        <button class="btn-text" data-action="backup">Jetzt sichern</button>
-        <button class="btn-text btn-text-muted" data-action="snooze-backup">Später</button>
-      </div></div></li>`;
-}
-
-function calendarReminder() {
-  const n = itemsNeedingExport(state.items, state.settings.alarmDays, today()).length;
-  if (n === 0) return '';
-  return `<li class="todo">${icon('calendar', 'badge-tint')}
-    <div class="todo-text"><p class="todo-title">${n} ${plural(n, 'Artikel ist', 'Artikel sind')} noch nicht im Kalender</p>
-      <p class="todo-sub">Damit Ihr iPhone Sie rechtzeitig erinnert.</p>
-      <div class="text-actions">
-        <button class="btn-text" data-action="goto-kalender">Erinnerungen in den Kalender</button>
-      </div></div></li>`;
-}
-
-function todoSection() {
-  const rows = calendarReminder() + backupReminder();
-  return rows ? `<h2 class="section-head">Zu erledigen</h2><ul class="group">${rows}</ul>` : '';
 }
 
 function itemCard(it) {
@@ -293,7 +253,6 @@ function renderVorrat() {
     ${summaryCard()}
     <button class="btn btn-block btn-primary btn-large add-btn" data-action="add">
       <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Artikel hinzufügen</button>
-    ${todoSection()}
     ${state.items.length ? `
     <div class="controls">
       <div class="search-wrap">
@@ -915,16 +874,8 @@ function bindEvents() {
       case 'consume': openConsume(id); break;
       case 'show-attention': state.onlyAttention = true; state.search = ''; state.category = ''; state.sort = 'expiry'; renderVorrat(); break;
       case 'reset-filter': state.onlyAttention = false; state.search = ''; state.category = ''; renderVorrat(); break;
-      case 'goto-kalender': showView('kalender'); break;
       case 'goto-settings': showView('einstellungen'); break;
       case 'backup': await makeBackup(); break;
-      case 'snooze-backup': {
-        const d = new Date(); d.setDate(d.getDate() + 7);
-        state.backupSnoozeUntil = todayIso(d);
-        await db.setMeta('backupSnoozeUntil', state.backupSnoozeUntil);
-        renderVorrat();
-        break;
-      }
       case 'take-bbk': takeBbk(Number(el.dataset.g), Number(el.dataset.i)); break;
       case 'reset-checklist': {
         const ok = await confirmDialog({
