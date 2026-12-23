@@ -176,13 +176,7 @@ function icon(name, cls = '') {
 function summaryCard() {
   const { expired, soon } = counts();
   const w = state.settings.warnDays;
-  if (state.items.length === 0) return ''; // leere Liste: nur der Knopf „Artikel hinzufügen“
-  if (expired === 0 && soon === 0) {
-    return `<section class="hero hero-ok summary" aria-live="polite">
-      <p class="hero-title">Alles in Ordnung</p>
-      <p>In den nächsten ${w} Tagen läuft nichts ab.</p>
-    </section>`;
-  }
+  if (expired === 0 && soon === 0) return ''; // Karte nur, wenn etwas abgelaufen ist oder bald abläuft
   const lines = [];
   if (expired > 0) lines.push(`<p class="hero-title">${expired} ${plural(expired, 'Artikel ist', 'Artikel sind')} abgelaufen</p>`);
   if (soon > 0) {
