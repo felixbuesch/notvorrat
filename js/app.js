@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.3.1';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -176,13 +176,7 @@ function icon(name, cls = '') {
 function summaryCard() {
   const { expired, soon } = counts();
   const w = state.settings.warnDays;
-  if (state.items.length === 0) {
-    return `<section class="hero hero-ok summary" aria-live="polite">
-      <p class="hero-title">Willkommen!</p>
-      <p>Tippen Sie auf <b>„Artikel hinzufügen“</b> und tragen Sie den ersten Artikel ein.
-      Anregungen finden Sie in der <b>Checkliste</b>.</p>
-    </section>`;
-  }
+  if (state.items.length === 0) return ''; // leere Liste: nur der Knopf „Artikel hinzufügen“
   if (expired === 0 && soon === 0) {
     return `<section class="hero hero-ok summary" aria-live="polite">
       <p class="hero-title">Alles in Ordnung</p>

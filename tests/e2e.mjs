@@ -93,7 +93,9 @@ try {
     await openApp(page);
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 10000 })
       .catch(async () => { await page.reload(); await page.waitForFunction(() => navigator.serviceWorker.controller !== null); });
-    await page.getByText('Willkommen!').waitFor();
+    // Leere Liste: keine Hinweiskarte, nur der Knopf
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).waitFor();
+    assert.equal(await page.locator('#view-vorrat .hero').count(), 0);
     await shot(page, '01-start-leer.png');
   });
 
