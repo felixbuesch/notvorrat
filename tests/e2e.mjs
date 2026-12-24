@@ -179,8 +179,8 @@ try {
     assert.equal(await page.locator('li.item').count(), 6);
   });
 
-  await step('Menge verringern („Verbraucht …“)', async () => {
-    await cardFor(page, 'Mineralwasser').getByRole('button', { name: 'Verbraucht …' }).click();
+  await step('Menge verringern („Verbraucht“)', async () => {
+    await cardFor(page, 'Mineralwasser').getByRole('button', { name: 'Verbraucht' }).click();
     await page.getByRole('button', { name: 'Weniger' }).click();
     await page.getByRole('button', { name: 'Weniger' }).click();
     assert.equal(await page.locator('#consume-value').innerText(), '11 Liter');
@@ -290,7 +290,7 @@ try {
     assert.ok(await page.getByRole('button', { name: 'Neue Erinnerungen zum Kalender hinzufügen' }).isDisabled());
     // Mengenänderung -> kein neuer Export
     await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
-    await cardFor(page, 'Reis').getByRole('button', { name: 'Verbraucht …' }).click();
+    await cardFor(page, 'Reis').getByRole('button', { name: 'Verbraucht' }).click();
     await page.getByRole('button', { name: 'Weniger' }).click();
     await page.getByRole('button', { name: 'Speichern' }).click();
     await page.waitForSelector('#sheet', { state: 'hidden' });
@@ -368,7 +368,7 @@ try {
   await step('Sicherung wiederherstellen (ersetzt die Liste nach Rückfrage)', async () => {
     await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
     for (const n of ['Thunfisch', 'H-Milch']) {
-      await cardFor(page, n).getByRole('button', { name: 'Verbraucht …' }).click();
+      await cardFor(page, n).getByRole('button', { name: 'Verbraucht' }).click();
       await page.getByRole('button', { name: 'Alles verbraucht – Artikel entfernen' }).click();
       await page.getByRole('button', { name: 'Ja, entfernen' }).click();
       await cardFor(page, n).waitFor({ state: 'detached' });

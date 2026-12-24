@@ -42,7 +42,7 @@ Bildschirmfotos vom iPhone (Seitentaste und Lauter-Taste gleichzeitig drücken).
 | # | Funktion | Umsetzung |
 |---|---|---|
 | 1 | Artikel: Name, Kategorie, Menge und Einheit, Ablaufdatum, Lagerort, Notiz | `js/app.js` (Formular), Lagerort-Vorschläge per `datalist` |
-| 2 | Hinzufügen, Bearbeiten, Löschen (mit Rückfrage), „Verbraucht …“ (Menge per −/+ verringern oder „Alles verbraucht“) | eigene große Dialoge statt `confirm()` |
+| 2 | Hinzufügen, Bearbeiten, Löschen (mit Rückfrage), „Verbraucht“ (Menge per −/+ verringern oder „Alles verbraucht“) | eigene große Dialoge statt `confirm()` |
 | 3 | Sortierung (Standard: Ablaufdatum, sonst Name oder Kategorie), Farben Rosa/Gelb/Grün mit Symbol, Warnschwelle einstellbar | `js/dates.js` → `expiryStatus()` |
 | 4 | Große Hinweiskarte „X abgelaufen, Y laufen bald ab“ mit Knopf „Diese Artikel anzeigen“ | `summaryCard()` |
 | 5 | Suche (Name, Lagerort, Notiz) und Filter nach Kategorie | nur die Liste wird neu gezeichnet, die Tastatur bleibt offen |

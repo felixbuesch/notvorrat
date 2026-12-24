@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.4.1';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -201,7 +201,7 @@ function itemCard(it) {
       <p class="item-meta">${meta.join(' · ')}</p>
       ${it.note ? `<p class="item-note">${esc(it.note)}</p>` : ''}
       <div class="text-actions">
-        <button class="btn-text" data-action="consume" data-id="${esc(it.id)}">Verbraucht …</button>
+        <button class="btn-text" data-action="consume" data-id="${esc(it.id)}">Verbraucht</button>
         <button class="btn-text" data-action="edit" data-id="${esc(it.id)}">Bearbeiten</button>
       </div>
     </div>
