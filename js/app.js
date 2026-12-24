@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.4.1';
+export const APP_VERSION = '1.5.0';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -270,6 +270,20 @@ function renderVorrat() {
 
 // ---------- Bottom-Sheet / Dialoge ----------
 
+// Offene Tastatur: Dialog auf den sichtbaren Bereich begrenzen, damit die Knöpfe nicht verdeckt sind
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    const covered = vv.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    const el = $('#sheet');
+    el.style.top = covered > 80 ? `${vv.offsetTop}px` : '';
+    el.style.bottom = covered > 80 ? `${covered}px` : '';
+    el.classList.toggle('keyboard', covered > 80);
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+}
+
 let sheetResolve = null;
 let lastFocus = null;
 
@@ -322,21 +336,13 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
   const unitOpts = UNITS.map((u) => `<option ${u === it.unit ? 'selected' : ''}>${esc(u)}</option>`).join('');
   const locOpts = knownLocations().map((l) => `<option value="${esc(l)}"></option>`).join('');
 
-  openSheet(`
-    <h2>${isNew ? 'Neuer Artikel' : 'Artikel bearbeiten'}</h2>
-    ${isNew && state.settings.scanner ? `
-    <button type="button" class="btn btn-block btn-secondary btn-large" data-action="scan">Barcode scannen</button>
-    <p class="hint" id="scan-result" aria-live="polite">Oder alles selbst eintragen:</p>` : ''}
-    <form id="item-form" novalidate>
+  const nameField = `
       <label class="field">
         <span class="label">Name <span class="req">(Pflicht)</span></span>
         <input name="name" type="text" value="${esc(it.name)}" required autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="z. B. Mineralwasser">
         <span class="error" id="err-name" hidden>Bitte einen Namen eingeben.</span>
-      </label>
-      <label class="field">
-        <span class="label">Kategorie</span>
-        <select name="category" aria-label="Kategorie">${catOpts}</select>
-      </label>
+      </label>`;
+  const quantityFields = `
       <div class="field-row">
         <label class="field">
           <span class="label">Menge</span>
@@ -347,13 +353,15 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
           <select name="unit" aria-label="Einheit">${unitOpts}</select>
         </label>
       </div>
-      <span class="error" id="err-quantity" hidden>Bitte eine Zahl eingeben, z. B. 6 oder 1,5.</span>
+      <span class="error" id="err-quantity" hidden>Bitte eine Zahl eingeben, z. B. 6 oder 1,5.</span>`;
+  const expiryField = `
       <label class="field">
         <span class="label">Haltbar bis (Ablaufdatum)</span>
         <input name="expiry" type="date" value="${esc(it.expiry)}" min="2000-01-01" max="2099-12-31">
         <span class="hint">Steht auf der Packung, meist als „Mindestens haltbar bis“. Leer lassen, wenn es kein Datum gibt.</span>
       </label>
-      <button type="button" class="btn btn-link" data-action="clear-date" ${it.expiry ? '' : 'hidden'}>Datum entfernen</button>
+      <button type="button" class="btn btn-link" data-action="clear-date" ${it.expiry ? '' : 'hidden'}>Datum entfernen</button>`;
+  const placeFields = `
       <label class="field">
         <span class="label">Lagerort <span class="opt">(freiwillig)</span></span>
         <input name="location" type="text" value="${esc(it.location)}" list="locations" autocomplete="off" placeholder="z. B. Keller, Regal links">
@@ -362,16 +370,70 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
       <label class="field">
         <span class="label">Notiz <span class="opt">(freiwillig)</span></span>
         <textarea name="note" rows="2">${esc(it.note)}</textarea>
+      </label>`;
+
+  // Neuer Artikel: ein Schritt pro Fenster, ohne Scrollen. Bearbeiten: alles auf einen Blick.
+  const steps = [
+    ['Was ist es?', `${state.settings.scanner ? `
+      <button type="button" class="btn btn-block btn-secondary btn-large" data-action="scan">Barcode scannen</button>
+      <p class="hint" id="scan-result" aria-live="polite">Oder den Namen selbst eintragen:</p>` : ''}${nameField}`],
+    ['Wie viel ist es?', quantityFields],
+    ['Wie lange haltbar?', expiryField],
+    ['Welche Kategorie?', `<div class="choices" role="radiogroup" aria-label="Kategorie">${CATEGORIES.map((c) => `
+      <label class="choice"><input type="radio" name="category" value="${esc(c)}" ${c === it.category ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')}</div>`],
+    ['Wo liegt es?', placeFields],
+  ];
+  const arrow = (d) => `<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+
+  openSheet(isNew ? `
+    <form id="item-form" class="wizard" novalidate>
+      <div class="wizard-top">
+        <span id="step-count" aria-live="polite"></span>
+        <button type="button" class="btn-text" data-sheet-result="">Abbrechen</button>
+      </div>
+      <div class="bar" aria-hidden="true"><span id="step-bar"></span></div>
+      ${steps.map(([title, html], n) => `<section class="step" ${n ? 'hidden' : ''}><h2 tabindex="-1">${title}</h2>${html}</section>`).join('')}
+      <div class="wizard-nav">
+        <button type="button" class="btn btn-secondary btn-large" data-action="step-back">${arrow('M15 5l-7 7 7 7')}Zurück</button>
+        <button type="submit" class="btn btn-primary btn-large"><span id="step-next"></span>${arrow('M9 5l7 7-7 7')}</button>
+      </div>
+    </form>` : `
+    <h2>Artikel bearbeiten</h2>
+    <form id="item-form" novalidate>
+      ${nameField}
+      <label class="field">
+        <span class="label">Kategorie</span>
+        <select name="category" aria-label="Kategorie">${catOpts}</select>
       </label>
+      ${quantityFields}${expiryField}${placeFields}
       <div class="btn-col">
         <button type="submit" class="btn btn-block btn-primary btn-large">Speichern</button>
         <button type="button" class="btn btn-block btn-secondary" data-sheet-result="">Abbrechen</button>
-        ${isNew ? '' : `<button type="button" class="btn btn-block btn-danger-outline" data-action="delete" data-id="${esc(it.id)}">Artikel löschen</button>`}
+        <button type="button" class="btn btn-block btn-danger-outline" data-action="delete" data-id="${esc(it.id)}">Artikel löschen</button>
       </div>
     </form>`, {
     onOpen(root) {
       const form = $('#item-form', root);
       let scannedCode = null;
+      // --- Schritte (nur beim Anlegen) ---
+      const sections = [...root.querySelectorAll('.step')];
+      let current = 0;
+      const goTo = (n, focus = true) => {
+        current = n;
+        sections.forEach((el, i) => { el.hidden = i !== n; });
+        const last = n === sections.length - 1;
+        $('#step-count', root).textContent = `Neuer Artikel · Schritt ${n + 1} von ${sections.length}`;
+        $('#step-bar', root).style.width = `${((n + 1) / sections.length) * 100}%`;
+        $('#step-next', root).textContent = last ? 'Speichern' : 'Weiter';
+        $('#step-next', root).nextElementSibling.toggleAttribute('hidden', last);
+        $('[data-action="step-back"]', root).hidden = n === 0;
+        if (focus) $('h2', sections[n]).focus({ preventScroll: true }); // schließt auch die Tastatur
+        root.scrollTop = 0;
+      };
+      if (sections.length) {
+        goTo(0, false);
+        $('[data-action="step-back"]', root).addEventListener('click', () => goTo(current - 1));
+      }
       // --- optionaler Barcode-Scanner (Modul wird erst beim Antippen geladen) ---
       const scanBtn = $('[data-action="scan"]', root);
       if (scanBtn) {
@@ -382,7 +444,7 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
             const { openScanner } = await import('./scanner.js');
             res = await openScanner({ items: state.items });
           } catch {
-            out.textContent = 'Der Scanner konnte nicht geladen werden. Bitte alles selbst eintragen.';
+            out.textContent = 'Der Scanner konnte nicht geladen werden. Bitte den Namen selbst eintragen.';
             return;
           }
           if (!res) return;
@@ -392,15 +454,16 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
             form.elements.name.value = r.name;
             if (CATEGORIES.includes(r.category)) form.elements.category.value = r.category;
             out.innerHTML = r.status === 'local'
-              ? `<b>Diesen Artikel haben Sie schon im Vorrat.</b> Bitte Menge und Datum eintragen.`
-              : `<b>Gefunden.</b> Bitte prüfen, dann <b>Menge</b> und <b>Datum</b> eintragen.`;
+              ? `<b>Diesen Artikel haben Sie schon im Vorrat.</b> Tippen Sie auf <b>Weiter</b>.`
+              : `<b>Gefunden.</b> Stimmt der Name? Dann auf <b>Weiter</b> tippen.`;
           } else {
             out.innerHTML = r.status === 'offline'
               ? '<b>Kein Internet.</b> Der Name konnte nicht gesucht werden. Bitte selbst eintragen.'
               : '<b>Produkt nicht gefunden.</b> Bitte den Namen selbst eintragen.';
           }
           out.classList.add('scan-result');
-          form.elements[r.status === 'found' || r.status === 'local' ? 'quantity' : 'name'].focus();
+          $('#err-name', root).hidden = true;
+          if (form.elements.name.value) $('[type="submit"]', form).focus(); else form.elements.name.focus();
         });
       }
       const dateInput = form.elements.expiry;
@@ -412,10 +475,15 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
         const name = form.elements.name.value.trim();
         const qty = parseQuantity(form.elements.quantity.value);
         const expiry = form.elements.expiry.value;
-        $('#err-name', root).hidden = !!name;
-        $('#err-quantity', root).hidden = !Number.isNaN(qty);
+        const wizard = sections.length > 0;
+        // Im Schritt-Ablauf nur prüfen, was gerade zu sehen ist
+        if (!wizard || current === 0) $('#err-name', root).hidden = !!name;
+        if (!wizard || current === 1) $('#err-quantity', root).hidden = !Number.isNaN(qty);
         if (!name) { form.elements.name.focus(); return; }
-        if (Number.isNaN(qty)) { form.elements.quantity.focus(); return; }
+        if (Number.isNaN(qty) && (!wizard || current >= 1)) { form.elements.quantity.focus(); return; }
+        if (wizard && current < sections.length - 1) { goTo(current + 1); return; }
+        if (form.dataset.saving) return; // doppeltes Tippen legt keinen zweiten Artikel an
+        form.dataset.saving = '1';
         const now = new Date().toISOString();
         const saved = {
           ...it,

@@ -68,16 +68,24 @@ async function openApp(page) {
   await page.waitForSelector('html[data-ready="1"]');
 }
 
+const formButton = (page, name) => page.locator('#item-form').getByRole('button', { name });
+
+/** Geht die Schritte durch: Name, Menge, Haltbarkeit, Kategorie, Lagerort. */
 async function addItem(page, { name, category, quantity, unit, expiry, location }) {
   await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
   const form = page.locator('#item-form');
+  const next = () => formButton(page, 'Weiter').click();
   await form.getByLabel('Name').fill(name);
-  if (category) await form.getByLabel('Kategorie', { exact: true }).selectOption(category);
+  await next();
   if (quantity !== undefined) await form.getByLabel('Menge').fill(String(quantity));
   if (unit) await form.getByLabel('Einheit').selectOption(unit);
+  await next();
   if (expiry) await form.locator('input[name="expiry"]').fill(expiry);
+  await next();
+  if (category) await form.getByRole('radio', { name: category }).check();
+  await next();
   if (location) await form.locator('input[name="location"]').fill(location);
-  await form.getByRole('button', { name: 'Speichern' }).click();
+  await formButton(page, 'Speichern').click();
   await page.waitForSelector('#sheet', { state: 'hidden' });
 }
 
@@ -119,7 +127,7 @@ try {
 
   await step('Artikel anlegen (inkl. Pflichtfeld-Prüfung)', async () => {
     await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
-    await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
+    await formButton(page, 'Weiter').click();
     await page.getByText('Bitte einen Namen eingeben.').waitFor();
     assert.equal(await page.getByText('Bitte eine Zahl eingeben', { exact: false }).isVisible(), false);
     await page.locator('#item-form').getByRole('button', { name: 'Abbrechen' }).click();
@@ -129,6 +137,69 @@ try {
     await page.locator('#item-form').getByRole('button', { name: 'Abbrechen' }).click();
     for (const it of testItems) await addItem(page, it);
     assert.equal(await page.locator('li.item').count(), 6);
+  });
+
+  await step('Neuer Artikel: fünf Schritte ohne Scrollen, vor und zurück', async () => {
+    const full = page.viewportSize();
+    for (const size of [full, { width: 375, height: 553 }, { width: 320, height: 568 }]) {
+      await page.setViewportSize(size);
+      await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+      await page.locator('#item-form input[name="name"]').fill('Probe');
+      const tops = [];
+      for (const [i, title] of ['Was ist es?', 'Wie viel ist es?', 'Wie lange haltbar?', 'Welche Kategorie?', 'Wo liegt es?'].entries()) {
+        await page.getByRole('heading', { name: title }).waitFor();
+        await page.getByText(`Schritt ${i + 1} von 5`).waitFor();
+        assert.equal(await page.locator('.step:visible').count(), 1);
+        const m = await page.evaluate(() => {
+          const b = document.querySelector('#sheet-body');
+          return { over: b.scrollHeight - b.clientHeight, overX: b.scrollWidth - b.clientWidth, top: document.querySelector('.wizard-nav').getBoundingClientRect().top };
+        });
+        assert.ok(m.over <= 0 && m.overX <= 0, `${title} muss bei ${size.width}×${size.height} ohne Scrollen passen (${JSON.stringify(m)})`);
+        tops.push(Math.round(m.top));
+        if (size === full) await page.screenshot({ path: join(OUT, `schritt-${i + 1}.png`) });
+        if (i === 3) await page.getByRole('radio', { name: 'Konserven' }).check();
+        if (i < 4) await formButton(page, 'Weiter').click();
+      }
+      assert.equal(new Set(tops).size, 1, `Pfeile bleiben an derselben Stelle: ${tops}`);
+      // Zurück behält alle Eingaben
+      await formButton(page, 'Zurück').click();
+      assert.equal(await page.getByRole('radio', { name: 'Konserven' }).isChecked(), true);
+      for (let i = 0; i < 3; i++) await formButton(page, 'Zurück').click();
+      assert.equal(await page.locator('#item-form input[name="name"]').inputValue(), 'Probe');
+      assert.equal(await formButton(page, 'Zurück').isVisible(), false);
+      // Ungültige Menge hält den Schritt an
+      await formButton(page, 'Weiter').click();
+      await page.locator('#item-form input[name="quantity"]').fill('abc');
+      await formButton(page, 'Weiter').click();
+      await page.getByText('Bitte eine Zahl eingeben').waitFor();
+      await page.getByText('Schritt 2 von 5').waitFor();
+      await formButton(page, 'Abbrechen').click();
+    }
+    // Offene Tastatur (nachgestellt): Eingabefeld und Pfeile bleiben ohne Scrollen sichtbar
+    for (const [width, height, keyboard] of [[390, 664, 336], [375, 553, 260], [320, 568, 253]]) {
+      await page.setViewportSize({ width, height });
+      await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+      const setKeyboard = (k) => page.evaluate((px) => {
+        Object.defineProperty(visualViewport, 'height', { get: () => innerHeight - px, configurable: true });
+        visualViewport.dispatchEvent(new Event('resize'));
+      }, k);
+      await page.locator('#item-form input[name="name"]').fill('Probe');
+      for (const n of [1, 2, 5]) { // Schritte mit Tastatur
+        await setKeyboard(keyboard);
+        const m = await page.evaluate(() => {
+          const b = document.querySelector('#sheet-body');
+          return { over: b.scrollHeight - b.clientHeight, bottom: document.querySelector('.wizard-nav').getBoundingClientRect().bottom, visible: visualViewport.height };
+        });
+        assert.ok(m.over <= 0 && m.bottom <= m.visible, `Schritt ${n} mit Tastatur bei ${width}×${height}: ${JSON.stringify(m)}`);
+        if (width === 390) await page.screenshot({ path: join(OUT, `tastatur-${n}.png`) });
+        await setKeyboard(0);
+        for (let i = 0; i < (n === 2 ? 3 : n === 1 ? 1 : 0); i++) await formButton(page, 'Weiter').click();
+      }
+      await formButton(page, 'Abbrechen').click();
+    }
+    await page.evaluate(() => { delete visualViewport.height; });
+    await page.setViewportSize(full);
+    assert.equal(await page.locator('li.item').count(), 6, 'Abbrechen legt nichts an');
   });
 
   await step('Farblogik: gestern rosa, heute/morgen/30 Tage gelb, 31 Tage grün', async () => {
@@ -429,8 +500,10 @@ try {
     await row.getByRole('button', { name: 'Nudeln in den Vorrat eintragen' }).click();
     assert.equal(await page.locator('#item-form input[name="name"]').inputValue(), 'Nudeln');
     assert.equal(await page.locator('#item-form select[name="unit"]').inputValue(), 'kg');
+    for (let i = 0; i < 2; i++) await formButton(page, 'Weiter').click();
     await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 365));
-    await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
+    for (let i = 0; i < 2; i++) await formButton(page, 'Weiter').click();
+    await formButton(page, 'Speichern').click();
     await page.waitForSelector('#sheet', { state: 'hidden' });
     await row.getByText('im Vorrat eingetragen').waitFor();
     assert.equal(await row.locator('.check-box').isChecked(), true);
@@ -508,14 +581,17 @@ try {
     await page.locator('.scanner-photo').setInputFiles(BARCODE_PNG);
     await page.locator('.scanner').waitFor({ state: 'detached' });
     assert.equal(await page.locator('#item-form input[name="name"]').inputValue(), 'Gerolsteiner Naturell (1,5 l)');
-    assert.equal(await page.locator('#item-form select[name="category"]').inputValue(), 'Getränke');
+    assert.equal(await page.locator('#item-form input[name="category"]:checked').inputValue(), 'Getränke');
     await page.locator('#scan-result', { hasText: 'Gefunden' }).waitFor();
     // Nur die Barcode-Nummer geht ins Netz
     assert.match(offRequests.at(-1), /^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/4008452011007\.json\?fields=[a-z_,]+$/);
-    await page.locator('#item-form input[name="quantity"]').fill('6');
-    await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 200));
     await shot(page, '11-scanner-ergebnis.png');
-    await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
+    await formButton(page, 'Weiter').click();
+    await page.locator('#item-form input[name="quantity"]').fill('6');
+    await formButton(page, 'Weiter').click();
+    await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 200));
+    for (let i = 0; i < 2; i++) await formButton(page, 'Weiter').click();
+    await formButton(page, 'Speichern').click();
     await page.waitForSelector('#sheet', { state: 'hidden' });
     await cardFor(page, 'Gerolsteiner Naturell (1,5 l)').waitFor();
     const saved = await page.evaluate(async () => (await (await import('./js/db.js')).getAllItems()).find((i) => i.name.startsWith('Gerolsteiner')));
