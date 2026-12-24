@@ -151,3 +151,19 @@ export function markExported(item, alarmDays, now = new Date()) {
     },
   };
 }
+
+/** Name und Tag des Termins, so wie er zuletzt in den Kalender übertragen wurde – oder null. */
+export function exportedEvent(item) {
+  try {
+    const [name, date] = JSON.parse(item.calExport.fp);
+    return isValidIsoDate(date) ? { name, date } : null;
+  } catch { return null; }
+}
+
+/**
+ * Link, der die iPhone-Kalender-App an einem Tag öffnet (Sekunden seit 1.1.2001 UTC, 12 Uhr mittags).
+ * Von Apple nicht dokumentiert, in Safari auf einem iPhone ausprobiert (Dezember 2026).
+ */
+export function calendarDayUrl(iso) {
+  return `calshow:${(Date.parse(`${iso}T12:00:00Z`) - Date.UTC(2001, 0, 1)) / 1000}`;
+}

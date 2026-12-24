@@ -388,6 +388,10 @@ try {
     await page.getByText('Getränke – 20 Liter pro Person').waitFor();
     await page.goto(`${URL_APP}anleitung.html`);
     await page.getByRole('heading', { level: 1 }).waitFor();
+    // Unbekannte Adresse ohne Netz führt zur App
+    await page.goto(`${URL_APP}js/gibt-es-nicht.html`);
+    await page.waitForSelector('html[data-ready="1"]');
+    assert.equal(page.url(), URL_APP);
     // Neustart des Browsers im Offline-Zustand
     await ctx.close();
     await new Promise((r) => server.close(r));
@@ -532,6 +536,14 @@ try {
       await page.getByRole('button', { name: 'Alles verbraucht – Artikel entfernen' }).click();
       await page.getByRole('button', { name: 'Ja, entfernen' }).click();
       await cardFor(page, n).waitFor({ state: 'detached' });
+      if (n === 'H-Milch') { // steht noch im Kalender (heute) -> beim Löschen des Termins helfen
+        await page.getByRole('heading', { name: 'Auch den Termin löschen?' }).waitFor();
+        await page.getByText('„Notvorrat: H-Milch läuft ab“').waitFor();
+        const seconds = Number((await page.getByRole('link', { name: 'Kalender öffnen' }).getAttribute('href')).replace('calshow:', ''));
+        assert.equal(new Date(Date.UTC(2001, 0, 1) + seconds * 1000).toISOString(), `${T}T12:00:00.000Z`);
+        await page.screenshot({ path: join(OUT, 'termin-loeschen.png') });
+        await page.getByRole('button', { name: 'Fertig' }).click();
+      } // Thunfisch war schon abgelaufen und nie im Kalender -> keine Frage
       await page.waitForSelector('#sheet', { state: 'hidden' });
     }
     assert.equal(await page.locator('li.item').count(), 4);

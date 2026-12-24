@@ -3,14 +3,16 @@ import * as db from './db.js';
 import {
   todayIso, isValidIsoDate, expiryStatus, statusText, formatDate, formatDateLong, daysBetween, dateFromParts,
 } from './dates.js';
-import { buildIcs, itemsNeedingExport, exportableItems, markExported } from './ics.js';
+import {
+  buildIcs, itemsNeedingExport, exportableItems, markExported, exportedEvent, calendarDayUrl,
+} from './ics.js';
 import { shareOrDownload, isStandalone, downloadBlob, canShareFile } from './share.js';
 import {
   encodePayload, kalenderPageUrl, prepareCalendarUrl, icsFile, ICS_FILENAME,
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.7.1';
+export const APP_VERSION = '1.8.0';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -590,6 +592,23 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
   });
 }
 
+/** Nach dem Entfernen: Steht noch ein künftiger Termin im Kalender, beim Löschen helfen. Sonst kurze Meldung. */
+function afterRemove(it, message) {
+  const ev = exportedEvent(it);
+  if (!ev || ev.date < today()) { toast(message); return; }
+  openSheet(`<h2>Auch den Termin löschen?</h2>
+    <p>${esc(message)} Im Kalender steht noch der Termin am <b>${formatDate(ev.date)}</b>. Löschen Sie ihn, sonst erinnert Ihr iPhone Sie weiter daran.</p>
+    <ol class="steps">
+      <li>Tippen Sie auf <b>„Kalender öffnen“</b>.</li>
+      <li>Tippen Sie auf <b>„Notvorrat: ${esc(ev.name)} läuft ab“</b>.</li>
+      <li>Tippen Sie auf <b>„Löschen“</b>.</li>
+    </ol>
+    <div class="btn-col">
+      <a class="btn btn-block btn-primary btn-large" id="open-calendar-day" href="${calendarDayUrl(ev.date)}">Kalender öffnen</a>
+      <button type="button" class="btn btn-block btn-secondary" data-sheet-result="">Fertig</button>
+    </div>`);
+}
+
 async function deleteWithConfirm(id) {
   const it = state.items.find((x) => x.id === id);
   if (!it) return;
@@ -600,8 +619,8 @@ async function deleteWithConfirm(id) {
   });
   if (!ok) return;
   await removeItem(id);
-  toast(`„${it.name}“ wurde gelöscht.`);
   render();
+  afterRemove(it, `„${it.name}“ wurde gelöscht.`);
 }
 
 // ---------- Verbraucht / Menge verringern ----------
@@ -640,9 +659,10 @@ function openConsume(id) {
             text: `Soll <b>„${esc(it.name)}“</b> aus der Liste entfernt werden?`,
             ok: 'Ja, entfernen', cancel: 'Nein, mit Menge 0 behalten', danger: true,
           });
-          if (ok) { await removeItem(it.id); toast(`„${it.name}“ wurde entfernt.`); }
-          else { await saveItem({ ...it, quantity: 0, updatedAt: new Date().toISOString() }); }
+          if (ok) await removeItem(it.id);
+          else await saveItem({ ...it, quantity: 0, updatedAt: new Date().toISOString() });
           render();
+          if (ok) afterRemove(it, `„${it.name}“ wurde entfernt.`);
           return;
         }
         await saveItem({ ...it, quantity: value, updatedAt: new Date().toISOString() });
@@ -659,8 +679,8 @@ function openConsume(id) {
         });
         if (!ok) return;
         await removeItem(it.id);
-        toast(`„${it.name}“ wurde entfernt.`);
         render();
+        afterRemove(it, `„${it.name}“ wurde entfernt.`);
       });
     },
   });
@@ -764,7 +784,7 @@ function renderKalender() {
       </ol>
       ${calendarMock()}
     </section>
-    <p class="section-note after-hero">Artikel verbraucht? Den Termin im Kalender können Sie einfach ignorieren oder löschen.</p>
+    <p class="section-note after-hero">Artikel verbraucht? Wenn Sie ihn aus dem Vorrat entfernen, hilft die App beim Löschen des Termins.</p>
     <details class="card">
       <summary>Weitere Möglichkeiten</summary>
       <p>Falls Termine im Kalender fehlen, können Sie alle Erinnerungen noch einmal übergeben.

@@ -120,8 +120,10 @@ Weg, den jede Website mit „Zum Kalender hinzufügen“ nutzt: Safari öffnet e
 >
 > Je nach Ergebnis lässt sich die Reihenfolge der Wege in `startExport()` (`js/app.js`) leicht tauschen.
 
-Verbrauchte oder gelöschte Artikel werden **nicht** aus dem Kalender entfernt. Eine importierte `.ics`-Datei kann
-iOS nicht zum Löschen bewegen. Die Terminbeschreibung sagt deshalb: „Schon verbraucht? Dann können Sie diesen
+Verbrauchte oder gelöschte Artikel werden **nicht automatisch** aus dem Kalender entfernt. Eine Web-App darf keine
+Termine löschen. Steht noch ein künftiger Termin im Kalender, fragt die App nach dem Entfernen „Auch den Termin
+löschen?“ und öffnet mit `calshow:<Sekunden seit 1.1.2001>` den Kalender an diesem Tag (`afterRemove()` in `js/app.js`,
+`calendarDayUrl()` in `js/ics.js`). Der Link ist von Apple nicht dokumentiert, funktionierte im Test aber in Safari. Die Terminbeschreibung sagt deshalb: „Schon verbraucht? Dann können Sie diesen
 Termin einfach löschen.“
 
 ### Datensicherung

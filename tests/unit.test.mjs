@@ -247,3 +247,13 @@ test('Datum aus Tag, Monat und Jahr', async () => {
   assert.match(dateFromParts('5', '', '2027').error, /Monat/);
   assert.match(dateFromParts('5', '8', '').error, /Jahr/);
 });
+
+test('Termin-Link: Tag des zuletzt übertragenen Termins', async () => {
+  const { calendarDayUrl, exportedEvent } = await import('../js/ics.js');
+  assert.equal(calendarDayUrl('2027-08-31'), 'calshow:841406400'); // auf dem iPhone bestätigt
+  assert.equal(calendarDayUrl('2027-02-10'), 'calshow:823953600');
+  const it = markExported({ id: 'a', name: 'Reis', expiry: '2027-08-31', category: 'Trockenwaren' }, 14);
+  // Datum danach geändert, aber nicht neu übertragen: im Kalender steht noch der alte Tag
+  assert.deepEqual(exportedEvent({ ...it, name: 'Reis neu', expiry: '2028-01-01' }), { name: 'Reis', date: '2027-08-31' });
+  assert.equal(exportedEvent({ id: 'b', name: 'X', expiry: '2027-08-31' }), null);
+});

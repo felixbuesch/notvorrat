@@ -1,6 +1,6 @@
 // Service Worker – macht die App vollständig offline nutzbar.
 // Bei jeder Änderung an den App-Dateien VERSION erhöhen, damit das iPhone die neue Fassung lädt.
-const VERSION = 'v1.7.1';
+const VERSION = 'v1.8.0';
 const CACHE = `notvorrat-${VERSION}`;
 const EXPORT_CACHE = 'notvorrat-export'; // vorbereitete Kalenderdateien (siehe js/calendar-delivery.js)
 
@@ -93,6 +93,9 @@ self.addEventListener('fetch', (event) => {
       try {
         return await fetch(req);
       } catch {
+        // Unbekannte Adresse ohne Internet: zur App wechseln, damit Design und Code gefunden werden
+        const home = new URL('./', self.registration.scope);
+        if (url.pathname !== home.pathname) return Response.redirect(home.href, 302);
         return (await cache.match('./index.html')) || Response.error();
       }
     }
