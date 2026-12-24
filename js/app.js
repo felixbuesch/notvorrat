@@ -12,7 +12,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.8.1';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];

@@ -121,7 +121,10 @@ try {
     assert.equal(manifest.name, 'Notvorrat');
     assert.ok(manifest.icons.some((i) => i.sizes === '512x512'));
     const touch = await page.getAttribute('link[rel="apple-touch-icon"]', 'href');
-    assert.equal((await page.request.get(URL_APP + touch)).status(), 200);
+    // Logo steckt in der Seite und ist dasselbe wie die Datei
+    assert.equal(touch, `data:image/png;base64,${readFileSync(join(HERE, '..', 'icons', 'apple-touch-icon.png')).toString('base64')}`);
+    const size = await page.evaluate(async (src) => { const i = new Image(); i.src = src; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, touch);
+    assert.deepEqual(size, [180, 180]);
   });
 
   const testItems = [

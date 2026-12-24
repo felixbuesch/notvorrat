@@ -1,7 +1,7 @@
 // Erzeugt die PNG-Icons aus einer SVG-Vorlage (einmalig ausführen: node tools/make-icons.mjs)
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 // Volle Fläche ohne Transparenz (iOS rundet die Ecken selbst ab).
 // Motiv: Vorratsregal mit Flasche, Dose und Glas – liegt mittig im "Safe zone"-Bereich für maskable Icons.
@@ -42,3 +42,9 @@ for (const [file, size] of out) {
   console.log('geschrieben:', file);
 }
 await browser.close();
+
+// iPhone-Logo zusätzlich direkt in index.html einbetten
+const touch = readFileSync('icons/apple-touch-icon.png').toString('base64');
+const html = readFileSync('index.html', 'utf8');
+writeFileSync('index.html', html.replace(/(<link rel="apple-touch-icon"[^>]*href=")[^"]*"/, `$1data:image/png;base64,${touch}"`));
+console.log('eingebettet: index.html');
