@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.6.1';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -358,16 +358,19 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
       <span class="error" id="err-quantity" hidden>Bitte eine Zahl eingeben, z. B. 6 oder 1,5.</span>`;
   const [y0, m0, d0] = isValidIsoDate(it.expiry) ? it.expiry.split('-').map(Number) : [];
   const thisYear = Number(today().slice(0, 4));
-  const years = Array.from({ length: 18 }, (_, i) => thisYear - 2 + i);
+  const years = Array.from({ length: Math.max(2060, thisYear + 15) - thisYear + 2 }, (_, i) => thisYear - 1 + i);
   if (y0 && !years.includes(y0)) { years.push(y0); years.sort((a, b) => a - b); }
-  const partOptions = (empty, list, selected) => `<option value="">${empty}</option>${list.map(([v, l]) => `<option value="${v}" ${v === selected ? 'selected' : ''}>${l}</option>`).join('')}`;
+  // Beschriftung liegt über dem leeren Feld, damit „Tag“ usw. nicht als Auswahl in der Liste steht
+  const datePart = (name, label, list, selected) => `<div class="date-part date-${name}">
+            <select name="${name}" aria-label="${label}">${list.map(([v, l]) => `<option value="${v}" ${v === selected ? 'selected' : ''}>${l}</option>`).join('')}</select>
+            <span class="date-empty" aria-hidden="true">${label}</span></div>`;
   const expiryField = `
       <div class="field" role="group" aria-labelledby="expiry-label">
         <span class="label" id="expiry-label">Haltbar bis (Ablaufdatum)</span>
         <div class="date-pill">
-          <select name="day" aria-label="Tag">${partOptions('Tag', Array.from({ length: 31 }, (_, i) => [i + 1, i + 1]), d0)}</select>
-          <select name="month" aria-label="Monat">${partOptions('Monat', MONTHS.map((l, i) => [i + 1, l]), m0)}</select>
-          <select name="year" aria-label="Jahr">${partOptions('Jahr', years.map((y) => [y, y]), y0)}</select>
+          ${datePart('day', 'Tag', Array.from({ length: 31 }, (_, i) => [i + 1, i + 1]), d0)}
+          ${datePart('month', 'Monat', MONTHS.map((l, i) => [i + 1, l]), m0)}
+          ${datePart('year', 'Jahr', years.map((y) => [y, y]), y0)}
         </div>
         <span class="error" id="err-expiry" hidden></span>
         <span class="hint" id="expiry-hint" aria-live="polite"></span>
@@ -479,10 +482,12 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
         });
       }
       const dateParts = ['day', 'month', 'year'].map((n) => form.elements[n]);
+      if (!y0) dateParts.forEach((el) => { el.selectedIndex = -1; }); // noch nichts ausgewählt
       const readDate = () => dateFromParts(...dateParts.map((el) => el.value));
       const showDate = () => {
         const { iso } = readDate();
         const [d, m, y] = dateParts.map((el) => el.value);
+        dateParts.forEach((el) => { el.nextElementSibling.hidden = !!el.value; });
         $('#err-expiry', root).hidden = true;
         $('[data-action="clear-date"]', root).hidden = !(d || m || y);
         $('#expiry-hint', root).textContent = iso && !d
@@ -491,7 +496,7 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
       };
       dateParts.forEach((el) => el.addEventListener('change', showDate));
       $('[data-action="clear-date"]', root).addEventListener('click', () => {
-        dateParts.forEach((el) => { el.value = ''; });
+        dateParts.forEach((el) => { el.selectedIndex = -1; });
         showDate();
       });
       showDate();

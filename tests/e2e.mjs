@@ -215,6 +215,13 @@ try {
     await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
     await page.locator('#item-form input[name="name"]').fill('Probe');
     for (let i = 0; i < 2; i++) await formButton(page, 'Weiter').click();
+    // Kein Platzhalter in den Listen: erster Tag, 12 Monate, Jahre bis 2060
+    const options = (label) => page.getByLabel(label, { exact: true }).locator('option').allInnerTexts();
+    assert.equal((await options('Tag'))[0], '1');
+    assert.deepEqual([(await options('Monat'))[0], (await options('Monat')).length], ['Januar', 12]);
+    assert.ok(Number((await options('Jahr')).at(-1)) >= 2060);
+    assert.equal(await page.getByLabel('Tag', { exact: true }).inputValue(), '');
+    await page.screenshot({ path: join(OUT, 'datum-leer.png') });
     await page.getByLabel('Tag', { exact: true }).selectOption('31');
     await formButton(page, 'Weiter').click();
     await page.getByText('Bitte auch das Jahr auswählen.').waitFor();
@@ -223,7 +230,9 @@ try {
     await formButton(page, 'Weiter').click();
     await page.getByText('Der Monat hat nur 30 Tage.').waitFor();
     await page.getByText('Schritt 3 von 5').waitFor();
-    await page.getByLabel('Tag', { exact: true }).selectOption('');
+    await page.getByRole('button', { name: 'Datum entfernen' }).click();
+    await page.getByLabel('Monat', { exact: true }).selectOption({ label: 'April' });
+    await page.getByLabel('Jahr', { exact: true }).selectOption(y);
     await page.getByText(`Ohne Tag gilt das Ende: 30.04.${y}.`).waitFor();
     await page.screenshot({ path: join(OUT, 'datum.png') });
     await page.getByRole('button', { name: 'Datum entfernen' }).click();
