@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -380,7 +380,7 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
     ['Wie viel ist es?', quantityFields],
     ['Wie lange haltbar?', expiryField],
     ['Welche Kategorie?', `<div class="choices" role="radiogroup" aria-label="Kategorie">${CATEGORIES.map((c) => `
-      <label class="choice"><input type="radio" name="category" value="${esc(c)}" ${c === it.category ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')}</div>`],
+      <label class="choice"><input type="radio" name="category" value="${esc(c)}" ${c === it.category ? 'checked' : ''}><span><b>${esc(c).replace('/', '/<wbr>')}</b></span></label>`).join('')}</div>`],
     ['Wo liegt es?', placeFields],
   ];
   const arrow = (d) => `<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
