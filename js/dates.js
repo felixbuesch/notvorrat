@@ -88,3 +88,19 @@ export function statusText(expiryIso, warnDays, today = todayIso()) {
   if (status === 'soon') return `Läuft in ${days} Tagen ab`;
   return `Haltbar bis ${formatDate(expiryIso)}`;
 }
+
+/**
+ * Macht aus Tag, Monat, Jahr (Texte aus den Auswahlfeldern) ein Datum.
+ * Ohne Tag gilt das Monatsende, ohne Monat das Jahresende – so ist es auf Packungen gemeint.
+ * @returns {{iso: string, error: string}}  alles leer = kein Datum, kein Fehler
+ */
+export function dateFromParts(day, month, year) {
+  if (!day && !month && !year) return { iso: '', error: '' };
+  if (!year) return { iso: '', error: 'Bitte auch das Jahr auswählen.' };
+  if (day && !month) return { iso: '', error: 'Bitte auch den Monat auswählen.' };
+  const m = Number(month) || 12;
+  const last = new Date(Date.UTC(Number(year), m, 0)).getUTCDate();
+  const d = Number(day) || last;
+  if (d > last) return { iso: '', error: `Diesen Tag gibt es nicht. Der Monat hat nur ${last} Tage.` };
+  return { iso: `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, error: '' };
+}

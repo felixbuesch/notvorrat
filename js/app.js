@@ -1,7 +1,7 @@
 // Notvorrat – Hauptlogik der Oberfläche
 import * as db from './db.js';
 import {
-  todayIso, isValidIsoDate, expiryStatus, statusText, formatDate, formatDateLong, daysBetween,
+  todayIso, isValidIsoDate, expiryStatus, statusText, formatDate, formatDateLong, daysBetween, dateFromParts,
 } from './dates.js';
 import { buildIcs, itemsNeedingExport, exportableItems, markExported } from './ics.js';
 import { shareOrDownload, isStandalone, downloadBlob, canShareFile } from './share.js';
@@ -10,10 +10,12 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.5.2';
+export const APP_VERSION = '1.6.0';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September',
+  'Oktober', 'November', 'Dezember'];
 export const UNITS = ['Stück', 'Liter', 'kg', 'Packungen'];
 
 // scanner: optionaler Barcode-Scanner (abschaltbar in den Einstellungen, ausbaubar – siehe README)
@@ -354,13 +356,23 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
         </label>
       </div>
       <span class="error" id="err-quantity" hidden>Bitte eine Zahl eingeben, z. B. 6 oder 1,5.</span>`;
+  const [y0, m0, d0] = isValidIsoDate(it.expiry) ? it.expiry.split('-').map(Number) : [];
+  const thisYear = Number(today().slice(0, 4));
+  const years = Array.from({ length: 18 }, (_, i) => thisYear - 2 + i);
+  if (y0 && !years.includes(y0)) { years.push(y0); years.sort((a, b) => a - b); }
+  const partOptions = (empty, list, selected) => `<option value="">${empty}</option>${list.map(([v, l]) => `<option value="${v}" ${v === selected ? 'selected' : ''}>${l}</option>`).join('')}`;
   const expiryField = `
-      <label class="field">
-        <span class="label">Haltbar bis (Ablaufdatum)</span>
-        <input name="expiry" type="date" value="${esc(it.expiry)}" min="2000-01-01" max="2099-12-31">
-        <span class="hint">Steht auf der Packung, meist als „Mindestens haltbar bis“. Leer lassen, wenn es kein Datum gibt.</span>
-      </label>
-      <button type="button" class="btn btn-link" data-action="clear-date" ${it.expiry ? '' : 'hidden'}>Datum entfernen</button>`;
+      <div class="field" role="group" aria-labelledby="expiry-label">
+        <span class="label" id="expiry-label">Haltbar bis (Ablaufdatum)</span>
+        <div class="date-pill">
+          <select name="day" aria-label="Tag">${partOptions('Tag', Array.from({ length: 31 }, (_, i) => [i + 1, i + 1]), d0)}</select>
+          <select name="month" aria-label="Monat">${partOptions('Monat', MONTHS.map((l, i) => [i + 1, l]), m0)}</select>
+          <select name="year" aria-label="Jahr">${partOptions('Jahr', years.map((y) => [y, y]), y0)}</select>
+        </div>
+        <span class="error" id="err-expiry" hidden></span>
+        <span class="hint" id="expiry-hint" aria-live="polite"></span>
+      </div>
+      <button type="button" class="btn btn-link" data-action="clear-date" hidden>Datum entfernen</button>`;
   const placeFields = `
       <label class="field">
         <span class="label">Lagerort <span class="opt">(freiwillig)</span></span>
@@ -466,21 +478,40 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
           if (form.elements.name.value) $('[type="submit"]', form).focus(); else form.elements.name.focus();
         });
       }
-      const dateInput = form.elements.expiry;
-      const clearBtn = $('[data-action="clear-date"]', root);
-      dateInput.addEventListener('change', () => { clearBtn.hidden = !dateInput.value; });
-      clearBtn.addEventListener('click', () => { dateInput.value = ''; clearBtn.hidden = true; });
+      const dateParts = ['day', 'month', 'year'].map((n) => form.elements[n]);
+      const readDate = () => dateFromParts(...dateParts.map((el) => el.value));
+      const showDate = () => {
+        const { iso } = readDate();
+        const [d, m, y] = dateParts.map((el) => el.value);
+        $('#err-expiry', root).hidden = true;
+        $('[data-action="clear-date"]', root).hidden = !(d || m || y);
+        $('#expiry-hint', root).textContent = iso && !d
+          ? `Ohne ${m ? 'Tag' : 'Tag und Monat'} gilt das Ende: ${formatDate(iso)}.`
+          : 'Steht auf der Packung. Fehlt dort der Tag, einfach leer lassen. Ohne Datum: alles leer lassen.';
+      };
+      dateParts.forEach((el) => el.addEventListener('change', showDate));
+      $('[data-action="clear-date"]', root).addEventListener('click', () => {
+        dateParts.forEach((el) => { el.value = ''; });
+        showDate();
+      });
+      showDate();
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = form.elements.name.value.trim();
         const qty = parseQuantity(form.elements.quantity.value);
-        const expiry = form.elements.expiry.value;
+        const { iso: expiry, error: dateError } = readDate();
         const wizard = sections.length > 0;
         // Im Schritt-Ablauf nur prüfen, was gerade zu sehen ist
         if (!wizard || current === 0) $('#err-name', root).hidden = !!name;
         if (!wizard || current === 1) $('#err-quantity', root).hidden = !Number.isNaN(qty);
         if (!name) { form.elements.name.focus(); return; }
         if (Number.isNaN(qty) && (!wizard || current >= 1)) { form.elements.quantity.focus(); return; }
+        if (dateError && (!wizard || current >= 2)) {
+          $('#err-expiry', root).textContent = dateError;
+          $('#err-expiry', root).hidden = false;
+          dateParts.find((el) => !el.value)?.focus();
+          return;
+        }
         if (wizard && current < sections.length - 1) { goTo(current + 1); return; }
         if (form.dataset.saving) return; // doppeltes Tippen legt keinen zweiten Artikel an
         form.dataset.saving = '1';
@@ -492,7 +523,7 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
           category: form.elements.category.value,
           quantity: qty,
           unit: form.elements.unit.value,
-          expiry: isValidIsoDate(expiry) ? expiry : '',
+          expiry,
           location: form.elements.location.value.trim(),
           note: form.elements.note.value.trim(),
           ...(scannedCode ? { barcode: scannedCode } : {}),

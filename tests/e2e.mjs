@@ -70,6 +70,14 @@ async function openApp(page) {
 
 const formButton = (page, name) => page.locator('#item-form').getByRole('button', { name });
 
+/** Datum über die drei Auswahlfelder Tag, Monat, Jahr. */
+async function setDate(page, iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  await page.getByLabel('Tag', { exact: true }).selectOption(String(d));
+  await page.getByLabel('Monat', { exact: true }).selectOption(String(m));
+  await page.getByLabel('Jahr', { exact: true }).selectOption(String(y));
+}
+
 /** Geht die Schritte durch: Name, Menge, Haltbarkeit, Kategorie, Lagerort. */
 async function addItem(page, { name, category, quantity, unit, expiry, location }) {
   await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
@@ -80,7 +88,7 @@ async function addItem(page, { name, category, quantity, unit, expiry, location 
   if (quantity !== undefined) await form.getByLabel('Menge').fill(String(quantity));
   if (unit) await form.getByLabel('Einheit').selectOption(unit);
   await next();
-  if (expiry) await form.locator('input[name="expiry"]').fill(expiry);
+  if (expiry) await setDate(page, expiry);
   await next();
   if (category) await form.getByRole('radio', { name: category }).check();
   await next();
@@ -200,6 +208,29 @@ try {
     await page.evaluate(() => { delete visualViewport.height; });
     await page.setViewportSize(full);
     assert.equal(await page.locator('li.item').count(), 6, 'Abbrechen legt nichts an');
+  });
+
+  await step('Ablaufdatum: Tag, Monat, Jahr – unvollständig, ungültig, wieder entfernen', async () => {
+    const y = String(Number(T.slice(0, 4)) + 1);
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+    await page.locator('#item-form input[name="name"]').fill('Probe');
+    for (let i = 0; i < 2; i++) await formButton(page, 'Weiter').click();
+    await page.getByLabel('Tag', { exact: true }).selectOption('31');
+    await formButton(page, 'Weiter').click();
+    await page.getByText('Bitte auch das Jahr auswählen.').waitFor();
+    await page.getByLabel('Monat', { exact: true }).selectOption({ label: 'April' });
+    await page.getByLabel('Jahr', { exact: true }).selectOption(y);
+    await formButton(page, 'Weiter').click();
+    await page.getByText('Der Monat hat nur 30 Tage.').waitFor();
+    await page.getByText('Schritt 3 von 5').waitFor();
+    await page.getByLabel('Tag', { exact: true }).selectOption('');
+    await page.getByText(`Ohne Tag gilt das Ende: 30.04.${y}.`).waitFor();
+    await page.screenshot({ path: join(OUT, 'datum.png') });
+    await page.getByRole('button', { name: 'Datum entfernen' }).click();
+    assert.equal(await page.getByLabel('Jahr', { exact: true }).inputValue(), '');
+    await formButton(page, 'Weiter').click();
+    await page.getByText('Schritt 4 von 5').waitFor();
+    await formButton(page, 'Abbrechen').click();
   });
 
   await step('Farblogik: gestern rosa, heute/morgen/30 Tage gelb, 31 Tage grün', async () => {
@@ -370,7 +401,7 @@ try {
     await page.locator('.tabbar').getByRole('button', { name: 'Vorrat' }).click();
     // Datum ändern -> genau 1 Artikel offen, gleiche UID, SEQUENCE:1
     await cardFor(page, 'Reis').getByRole('button', { name: 'Bearbeiten' }).click();
-    await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 200));
+    await setDate(page, addDays(T, 200));
     await page.locator('#item-form').getByRole('button', { name: 'Speichern' }).click();
     await page.waitForSelector('#sheet', { state: 'hidden' });
     await page.locator('.tabbar').getByRole('button', { name: 'Kalender' }).click();
@@ -503,7 +534,7 @@ try {
     assert.equal(await page.locator('#item-form input[name="name"]').inputValue(), 'Nudeln');
     assert.equal(await page.locator('#item-form select[name="unit"]').inputValue(), 'kg');
     for (let i = 0; i < 2; i++) await formButton(page, 'Weiter').click();
-    await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 365));
+    await setDate(page, addDays(T, 365));
     for (let i = 0; i < 2; i++) await formButton(page, 'Weiter').click();
     await formButton(page, 'Speichern').click();
     await page.waitForSelector('#sheet', { state: 'hidden' });
@@ -591,7 +622,7 @@ try {
     await formButton(page, 'Weiter').click();
     await page.locator('#item-form input[name="quantity"]').fill('6');
     await formButton(page, 'Weiter').click();
-    await page.locator('#item-form input[name="expiry"]').fill(addDays(T, 200));
+    await setDate(page, addDays(T, 200));
     for (let i = 0; i < 2; i++) await formButton(page, 'Weiter').click();
     await formButton(page, 'Speichern').click();
     await page.waitForSelector('#sheet', { state: 'hidden' });

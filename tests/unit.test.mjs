@@ -236,3 +236,14 @@ test('Barcode: Suche – eigener Vorrat zuerst, dann online, sonst „nicht gefu
   const offline = async () => { throw new TypeError('Failed to fetch'); };
   assert.equal((await lookupProduct('96385074', { fetchFn: offline })).status, 'offline');
 });
+
+test('Datum aus Tag, Monat und Jahr', async () => {
+  const { dateFromParts } = await import('../js/dates.js');
+  assert.deepEqual(dateFromParts('', '', ''), { iso: '', error: '' });
+  assert.equal(dateFromParts('5', '8', '2027').iso, '2027-08-05');
+  assert.equal(dateFromParts('', '2', '2028').iso, '2028-02-29'); // Schaltjahr
+  assert.equal(dateFromParts('', '', '2028').iso, '2028-12-31');
+  assert.match(dateFromParts('29', '2', '2027').error, /nur 28 Tage/);
+  assert.match(dateFromParts('5', '', '2027').error, /Monat/);
+  assert.match(dateFromParts('5', '8', '').error, /Jahr/);
+});
