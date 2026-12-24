@@ -453,7 +453,14 @@ label.row { cursor: pointer; }
 }
 .toast[hidden] { display: none; }
 
+/* Wischen zwischen den Bereichen */
+body { overflow-x: clip; }
+@keyframes slide-in { from { transform: translateX(var(--from)); opacity: 0; } }
+.view.from-right { --from: 56px; animation: slide-in 0.22s ease-out; }
+.view.from-left { --from: -56px; animation: slide-in 0.22s ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
+  .view.from-right, .view.from-left { --from: 0; }
   * { scroll-behavior: auto !important; }
   .btn:active { transform: none; }
 }

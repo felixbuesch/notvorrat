@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.6.1';
+export const APP_VERSION = '1.7.0';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -148,6 +148,40 @@ function showView(view, { scroll = true } = {}) {
   $('#title-small').textContent = VIEW_TITLES[view];
   render();
   if (scroll) window.scrollTo(0, 0);
+}
+
+// Nach links oder rechts wischen wechselt zum nächsten oder vorigen Bereich
+const VIEW_ORDER = ['vorrat', 'checkliste', 'kalender', 'einstellungen'];
+const SWIPE = { minDistance: 60, maxTime: 700, edge: 24 }; // edge: Bildschirmrand gehört der Zurück-Geste des iPhones
+
+function bindSwipe() {
+  let start = null;
+  document.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    start = null;
+    if (e.touches.length !== 1 || !$('#sheet').hidden || document.querySelector('.scanner')) return;
+    if (e.target.closest('.tabbar') || (window.visualViewport && window.visualViewport.scale > 1.01)) return;
+    if (t.clientX < SWIPE.edge || t.clientX > window.innerWidth - SWIPE.edge) return;
+    start = { x: t.clientX, y: t.clientY, time: Date.now() };
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { start = null; }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!start) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x; const dy = t.clientY - start.y;
+    const slow = Date.now() - start.time > SWIPE.maxTime;
+    start = null;
+    // Nur klar waagerechtes, zügiges Wischen – normales Scrollen bleibt unberührt
+    if (slow || Math.abs(dx) < SWIPE.minDistance || Math.abs(dx) < Math.abs(dy) * 2) return;
+    const next = VIEW_ORDER[VIEW_ORDER.indexOf(state.view) + (dx < 0 ? 1 : -1)];
+    if (!next) return;
+    showView(next);
+    const el = $(`#view-${next}`);
+    el.classList.remove('from-left', 'from-right');
+    void el.offsetWidth; // Animation neu starten
+    el.classList.add(dx < 0 ? 'from-right' : 'from-left');
+    el.addEventListener('animationend', () => el.classList.remove('from-left', 'from-right'), { once: true });
+  }, { passive: true });
 }
 
 function render() {
@@ -1045,6 +1079,7 @@ async function init() {
     return;
   }
   bindEvents();
+  bindSwipe();
   showView('vorrat', { scroll: false });
   db.requestPersistence();
   document.documentElement.dataset.ready = '1';

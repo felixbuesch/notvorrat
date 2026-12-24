@@ -275,6 +275,34 @@ try {
     await shot(page, '02-liste.png');
   });
 
+  await step('Wischen nach links und rechts wechselt den Bereich', async () => {
+    const cdp = await ctx.newCDPSession(page);
+    const swipe = async (x1, y1, x2, y2) => {
+      const send = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+      await send('touchStart', x1, y1);
+      for (let i = 1; i <= 5; i++) await send('touchMove', x1 + ((x2 - x1) * i) / 5, y1 + ((y2 - y1) * i) / 5);
+      await send('touchEnd');
+    };
+    const view = () => page.locator('.tabbar [aria-current="page"]').getAttribute('data-view');
+    const left = () => swipe(300, 400, 120, 410); const right = () => swipe(120, 400, 300, 410);
+    await right();
+    assert.equal(await view(), 'vorrat', 'vor dem ersten Bereich kommt nichts');
+    for (const v of ['checkliste', 'kalender', 'einstellungen', 'einstellungen']) { await left(); assert.equal(await view(), v); }
+    for (const v of ['kalender', 'checkliste', 'vorrat']) { await right(); assert.equal(await view(), v); }
+    await swipe(200, 500, 130, 250); // Scrollen, leicht schräg
+    assert.equal(await view(), 'vorrat', 'Scrollen wechselt nicht');
+    await swipe(5, 400, 200, 400); // Zurück-Geste am Rand
+    await swipe(385, 400, 200, 400);
+    assert.equal(await view(), 'vorrat', 'Bildschirmrand bleibt frei');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+    await left();
+    assert.equal(await view(), 'vorrat', 'im Dialog wird nicht gewechselt');
+    assert.equal(await page.locator('#sheet').isVisible(), true);
+    await formButton(page, 'Abbrechen').click();
+    await cdp.detach();
+  });
+
   await step('Suche und Kategorie-Filter', async () => {
     await page.getByLabel('Suchen').fill('wasser');
     assert.deepEqual(await page.locator('.item-name').allInnerTexts(), ['Mineralwasser']);
