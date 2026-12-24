@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.7.1';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -515,6 +515,17 @@ function openItemForm(item, { isNew = !item || !item.id } = {}) {
           if (form.elements.name.value) $('[type="submit"]', form).focus(); else form.elements.name.focus();
         });
       }
+      // Menge: beim Antippen ist die Vorgabe markiert, die erste Ziffer ersetzt sie (aus 1 wird 4, nicht 14)
+      const qtyInput = form.elements.quantity;
+      let fresh = false;
+      const selectQty = () => qtyInput.setSelectionRange(0, qtyInput.value.length);
+      qtyInput.addEventListener('focus', () => { fresh = true; selectQty(); setTimeout(() => { if (fresh) selectQty(); }, 0); });
+      qtyInput.addEventListener('click', () => { if (fresh) selectQty(); }); // iOS setzt den Cursor erst beim Antippen
+      qtyInput.addEventListener('pointerdown', () => { if (document.activeElement === qtyInput) fresh = false; }); // zweites Antippen: Cursor frei setzen
+      qtyInput.addEventListener('beforeinput', (e) => {
+        if (fresh && e.inputType.startsWith('insert')) selectQty();
+        fresh = false;
+      });
       const dateParts = ['day', 'month', 'year'].map((n) => form.elements[n]);
       if (!y0) dateParts.forEach((el) => { el.selectedIndex = -1; }); // noch nichts ausgewählt
       const readDate = () => dateFromParts(...dateParts.map((el) => el.value));

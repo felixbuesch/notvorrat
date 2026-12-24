@@ -210,6 +210,27 @@ try {
     assert.equal(await page.locator('li.item').count(), 6, 'Abbrechen legt nichts an');
   });
 
+  await step('Menge: Antippen markiert die 1, die erste Ziffer ersetzt sie', async () => {
+    await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
+    await page.locator('#item-form input[name="name"]').fill('Probe');
+    await formButton(page, 'Weiter').click();
+    const qty = page.locator('#item-form input[name="quantity"]');
+    await qty.tap();
+    assert.equal(await qty.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)), '1');
+    await page.keyboard.type('4');
+    assert.equal(await qty.inputValue(), '4');
+    await page.keyboard.type('5');
+    assert.equal(await qty.inputValue(), '45', 'weitere Ziffern werden angehängt');
+    // Auch wenn das iPhone die Markierung verwirft und den Cursor ans Ende setzt
+    await qty.evaluate((el) => { el.value = '1'; el.blur(); });
+    await qty.tap();
+    await page.waitForTimeout(50);
+    await qty.evaluate((el) => el.setSelectionRange(1, 1));
+    await page.keyboard.type('4');
+    assert.equal(await qty.inputValue(), '4');
+    await formButton(page, 'Abbrechen').click();
+  });
+
   await step('Ablaufdatum: Tag, Monat, Jahr – unvollständig, ungültig, wieder entfernen', async () => {
     const y = String(Number(T.slice(0, 4)) + 1);
     await page.getByRole('button', { name: 'Artikel hinzufügen' }).click();
