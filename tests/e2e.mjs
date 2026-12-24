@@ -469,6 +469,8 @@ try {
     assert.equal(await page.locator('#view-vorrat').getByText('Sicherung').count(), 0);
     await page.locator('.tabbar').getByRole('button', { name: 'Einstellungen' }).click();
     await page.getByText('vor 61 Tagen').waitFor();
+    assert.deepEqual(await page.locator('#view-einstellungen h2').allInnerTexts(),
+      ['Checkliste', 'Darstellung', 'Farben in der Liste', 'Erinnern und markieren', 'Barcode-Scanner', 'Datensicherung', 'Hilfe']);
   });
 
   await step('Einstellung Warnschwelle (7 Tage) ändert die Farben', async () => {

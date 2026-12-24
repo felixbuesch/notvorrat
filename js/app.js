@@ -10,7 +10,7 @@ import {
 } from './calendar-delivery.js';
 import { BBK_GROUPS, BBK_SOURCE, scaledQuantity } from './bbk.js';
 
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.5.2';
 
 export const CATEGORIES = ['Getränke', 'Konserven', 'Trockenwaren', 'Fertiggerichte',
   'Babynahrung', 'Hygiene/Medizin', 'Sonstiges'];
@@ -785,17 +785,25 @@ function renderEinstellungen() {
   const alarmValues = [...new Set([3, 7, 14, 21, 30, s.alarmDays])].sort((a, b) => a - b);
 
   $('#view-einstellungen').innerHTML = `
-    <h2 class="section-head first">Datensicherung</h2>
-    <section class="card" id="backup-section">
-      <p>${backupInfo}</p>
-      <button class="btn btn-block btn-primary btn-large" data-action="backup">Sicherung erstellen</button>
-      <p class="hint">Danach im Teilen-Menü <b>„In Dateien sichern“</b> antippen, <b>iCloud Drive</b> wählen und <b>„Sichern“</b> antippen.</p>
-      <label class="btn btn-block btn-secondary file-btn">
-        Sicherung wiederherstellen …
-        <input type="file" id="restore-input" accept=".json,application/json">
-      </label>
-      <p class="hint">Achtung: Beim Wiederherstellen wird die aktuelle Liste ersetzt.</p>
-    </section>
+    <h2 class="section-head first">Checkliste</h2>
+    <div class="group">
+      <label class="row"><span class="row-text">Personen im Haushalt</span>
+        <select id="set-persons" aria-label="Personen im Haushalt">${selectOptions([1, 2, 3, 4, 5, 6], s.persons, (v) => String(v))}</select></label>
+    </div>
+
+    <h2 class="section-head">Darstellung</h2>
+    <div class="group">
+      <label class="row"><span class="row-text">Hell oder dunkel</span>
+        <select id="set-theme" aria-label="Hell oder dunkel">${[['light', 'Hell'], ['dark', 'Dunkel'], ['auto', 'Wie iPhone']]
+          .map(([v, l]) => `<option value="${v}" ${v === s.theme ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    </div>
+
+    <h2 class="section-head">Farben in der Liste</h2>
+    <div class="group">
+      <div class="row">${icon('expired')}<span class="row-text">Abgelaufen</span></div>
+      <div class="row">${icon('soon')}<span class="row-text">Läuft heute oder bald ab</span></div>
+      <div class="row">${icon('ok')}<span class="row-text">Alles in Ordnung</span></div>
+    </div>
 
     <h2 class="section-head">Erinnern und markieren</h2>
     <div class="group">
@@ -806,26 +814,6 @@ function renderEinstellungen() {
     </div>
     <p class="section-note after-hero">Nach einer Änderung der Kalender-Erinnerung bitte die Erinnerungen im Bereich „Kalender“ neu übergeben.</p>
 
-    <h2 class="section-head">Farben in der Liste</h2>
-    <div class="group">
-      <div class="row">${icon('expired')}<span class="row-text">Abgelaufen</span></div>
-      <div class="row">${icon('soon')}<span class="row-text">Läuft heute oder bald ab</span></div>
-      <div class="row">${icon('ok')}<span class="row-text">Alles in Ordnung</span></div>
-    </div>
-
-    <h2 class="section-head">Darstellung</h2>
-    <div class="group">
-      <label class="row"><span class="row-text">Hell oder dunkel</span>
-        <select id="set-theme" aria-label="Hell oder dunkel">${[['light', 'Hell'], ['dark', 'Dunkel'], ['auto', 'Wie iPhone']]
-          .map(([v, l]) => `<option value="${v}" ${v === s.theme ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    </div>
-
-    <h2 class="section-head">Checkliste</h2>
-    <div class="group">
-      <label class="row"><span class="row-text">Personen im Haushalt</span>
-        <select id="set-persons" aria-label="Personen im Haushalt">${selectOptions([1, 2, 3, 4, 5, 6], s.persons, (v) => String(v))}</select></label>
-    </div>
-
     <h2 class="section-head">Barcode-Scanner</h2>
     <div class="group">
       <label class="row"><span class="row-text">Knopf <b>„Barcode scannen“</b> beim Hinzufügen anzeigen</span>
@@ -833,6 +821,18 @@ function renderEinstellungen() {
     </div>
     <p class="section-note after-hero">Der Scanner sucht den Produktnamen. Dafür wird nur die Nummer des Strichcodes an die freie Datenbank
       Open Food Facts geschickt. Das Ablaufdatum tragen Sie immer selbst ein.</p>
+
+    <h2 class="section-head">Datensicherung</h2>
+    <section class="card" id="backup-section">
+      <p>${backupInfo}</p>
+      <button class="btn btn-block btn-primary btn-large" data-action="backup">Sicherung erstellen</button>
+      <p class="hint">Danach im Teilen-Menü <b>„In Dateien sichern“</b> antippen, <b>iCloud Drive</b> wählen und <b>„Sichern“</b> antippen.</p>
+      <label class="btn btn-block btn-secondary file-btn">
+        Sicherung wiederherstellen …
+        <input type="file" id="restore-input" accept=".json,application/json">
+      </label>
+      <p class="hint">Achtung: Beim Wiederherstellen wird die aktuelle Liste ersetzt.</p>
+    </section>
 
     <h2 class="section-head">Hilfe</h2>
     <section class="card">
